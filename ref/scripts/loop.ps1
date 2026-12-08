@@ -8,7 +8,7 @@ Set-Location d:\project\table_extract
 if (Test-Path $Out) { Remove-Item $Out -Recurse -Force }
 New-Item -ItemType Directory -Force "$Out\xlsx","$Out\png","$Out\cmp" | Out-Null
 $hwps = Get-ChildItem data -Filter "$Filter.hwp" | ForEach-Object { $_.FullName }
-$jar = 'build\libs\table_extract-0.1.0.jar'
+$jar = (Get-ChildItem build\libs -Filter 'table_extract-*.jar' | Sort-Object Name -Descending | Select-Object -First 1).FullName
 $log = & "$env:JAVA_HOME\bin\java.exe" -jar $jar --cli "$Out\xlsx" @hwps
 "converted: " + @($log).Count + "  non-done lines: " + @($log | Where-Object { $_ -notmatch '\| tables=' }).Count
 & "$env:JAVA_HOME\bin\java.exe" -cp $jar kr.tableextract.tools.XlsxPreview "$Out\xlsx" "$Out\png" | Where-Object { $_ -match 'FAIL' }
