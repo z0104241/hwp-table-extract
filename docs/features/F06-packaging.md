@@ -21,7 +21,7 @@ JRE 포함 exe를 만들고, Java가 없는 PC에서 실행되는지 검증한�
 - [x] exe 생성 및 실행
 - [ ] 한글 파일명/경로 동작 확인 (GUI에서 미확인, CLI는 확인)
 - [ ] 클린 환경 실행 검증 (Java 없는 PC에서 미확인)
-- [ ] 배포 zip + 사용법 README
+- [x] 배포 zip (release/table_extract_v0.2.zip) + 사용법 README(docs/README.md)
 
 ## 구현 기록 (2026-12-07)
 - `scripts/build-exe.ps1` 실행 → `dist/table_extract/table_extract.exe` (JRE 포함, 약 151MB).
