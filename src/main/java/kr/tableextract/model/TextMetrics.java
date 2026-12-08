@@ -22,15 +22,27 @@ public final class TextMetrics {
         return Math.round((lines(text, pt, bold, availHu) * pt * 1.42 + 3) * 100);
     }
 
-    /** 셀 전체(문단별 서식이 있으면 문단별로 합산). */
+    /** 셀 전체. 글자 서식 구간(run)은 줄이 아니라 글자 단위이므로, 문단(줄바꿈)마다 구간별 글자 폭을 합산한다. */
     public static long estimateHeight(Cell c, double defaultPt, long availHu) {
         double pt = c.fontPt > 0 ? c.fontPt : defaultPt;
         if (c.runs == null || c.runs.isEmpty()) return estimateHeight(c.text, pt, c.bold, availHu);
+        long avail = Math.max(availHu, 600);
         double sum = 3;
-        for (Cell.Run r : c.runs) {
-            String seg = c.text.substring(Math.min(r.start, c.text.length()), Math.min(r.end, c.text.length()));
-            double rp = r.pt > 0 ? r.pt : pt;
-            sum += lines(seg, rp, r.bold, availHu) * rp * 1.42;
+        String text = c.text;
+        int pos = 0;
+        for (String para : text.split("\n", -1)) {
+            int s = pos, e = pos + para.length();
+            double w = 0, maxPt = 0;
+            for (int i = s; i < e; i++) {
+                double rp = pt; boolean rb = c.bold;
+                for (Cell.Run r : c.runs) if (i >= r.start && i < r.end) { if (r.pt > 0) rp = r.pt; rb = r.bold; break; }
+                char ch = text.charAt(i);
+                w += (ch < 0x80 ? (ch == ' ' ? 0.32 : 0.56) : 1.0) * rp * 100 * (rb ? 1.06 : 1.0) * 1.06;
+                maxPt = Math.max(maxPt, rp);
+            }
+            if (maxPt == 0) maxPt = pt;
+            sum += Math.max(1, Math.ceil(w / avail)) * maxPt * 1.42;
+            pos = e + 1;
         }
         return Math.round(sum * 100);
     }

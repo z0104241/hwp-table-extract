@@ -1,5 +1,6 @@
 package kr.tableextract.excel;
 
+import kr.tableextract.model.Border;
 import kr.tableextract.model.Cell;
 import kr.tableextract.model.Footer;
 import kr.tableextract.model.Img;
@@ -104,17 +105,32 @@ public class XlsxWriter {
             row.setHeightInPoints((float) rowPt[r]);
         }
 
+        Border[][] hEdge = new Border[t.rows + 1][t.cols];      // hEdge[r][c] = r 번째 가로선(위쪽 경계)
+        Border[][] vEdge = new Border[t.rows][t.cols + 1];      // vEdge[r][c] = c 번째 세로선(왼쪽 경계)
+        for (Cell c : t.cells) {
+            if (c.row >= t.rows || c.col >= t.cols) continue;
+            int r2 = Math.min(t.rows - 1, c.row + c.rowSpan - 1);
+            int c2 = Math.min(t.cols - 1, c.col + c.colSpan - 1);
+            for (int cc = c.col; cc <= c2; cc++) {
+                hEdge[c.row][cc] = Border.stronger(hEdge[c.row][cc], c.top);
+                hEdge[r2 + 1][cc] = Border.stronger(hEdge[r2 + 1][cc], c.bottom);
+            }
+            for (int r = c.row; r <= r2; r++) {
+                vEdge[r][c.col] = Border.stronger(vEdge[r][c.col], c.left);
+                vEdge[r][c2 + 1] = Border.stronger(vEdge[r][c2 + 1], c.right);
+            }
+        }
+
         Drawing<?> drawing = null;
         for (Cell c : t.cells) {
             if (c.row >= t.rows || c.col >= t.cols) continue;
             int r2 = Math.min(t.rows - 1, c.row + c.rowSpan - 1);
             int c2 = Math.min(t.cols - 1, c.col + c.colSpan - 1);
-            XSSFCellStyle st = style(ctx, c);
             for (int r = c.row; r <= r2; r++) {
                 Row row = sh.getRow(r);
                 for (int cc = c.col; cc <= c2; cc++) {
                     org.apache.poi.ss.usermodel.Cell xc = row.createCell(cc);
-                    xc.setCellStyle(st);
+                    xc.setCellStyle(style(ctx, c, hEdge[r][cc], hEdge[r + 1][cc], vEdge[r][cc], vEdge[r][cc + 1]));
                     if (r == c.row && cc == c.col && !c.text.isEmpty()) {
                         if (c.runs != null && ctx.opts.keepFormatting) {                       // 문단마다 글자 크기/굵기가 다른 셀 → 서식 있는 텍스트
                             org.apache.poi.xssf.usermodel.XSSFRichTextString rt = new org.apache.poi.xssf.usermodel.XSSFRichTextString(c.text);
@@ -146,7 +162,7 @@ public class XlsxWriter {
         ps.setPaperSize(PrintSetup.A4_PAPERSIZE);
         ps.setLandscape(total > LANDSCAPE_OVER_HU);
         ps.setFitWidth((short) 1);
-        ps.setFitHeight((short) 0);
+        ps.setFitHeight((short) (t.fitOnePage ? 1 : 0));
         sh.setFitToPage(true);
         sh.setHorizontallyCenter(true);
         sh.setMargin(PageMargin.LEFT, 0.4);
@@ -318,9 +334,9 @@ public class XlsxWriter {
     }
 
     // ------------------------------------------------------------------ 셀 스타일
-    private static XSSFCellStyle style(Ctx ctx, Cell c) {
+    private static XSSFCellStyle style(Ctx ctx, Cell c, Border top, Border bottom, Border left, Border right) {
         if (!ctx.opts.keepFormatting) c = plain(c);
-        return styleOf(ctx, c);
+        return styleOf(ctx, c, top, bottom, left, right);
     }
 
     /** 서식 재현을 끈 경우: 글자 서식/배경색을 지우고 위치·병합·테두리만 남긴다. */
@@ -330,7 +346,20 @@ public class XlsxWriter {
         return n;
     }
 
-    private static XSSFCellStyle styleOf(Ctx ctx, Cell c) {
+    static BorderStyle poiBorder(Border b) {
+        if (b == null) return BorderStyle.NONE;
+        boolean thick = b.mm >= 0.45, medium = b.mm >= 0.25;
+        return switch (b.style) {
+            case DOUBLE -> BorderStyle.DOUBLE;
+            case DOT -> BorderStyle.HAIR;
+            case DASH, LONG_DASH -> medium ? BorderStyle.MEDIUM_DASHED : BorderStyle.DASHED;
+            case DASH_DOT -> medium ? BorderStyle.MEDIUM_DASH_DOT : BorderStyle.DASH_DOT;
+            case DASH_DOT_DOT -> medium ? BorderStyle.MEDIUM_DASH_DOT_DOT : BorderStyle.DASH_DOT_DOT;
+            default -> thick ? BorderStyle.THICK : medium ? BorderStyle.MEDIUM : BorderStyle.THIN;
+        };
+    }
+
+    private static XSSFCellStyle styleOf(Ctx ctx, Cell c, Border top, Border bottom, Border left, Border right) {
         double pt = c.fontPt > 0 ? c.fontPt : DEFAULT_PT;
         HorizontalAlignment ha;
         if (c.hAlign != null) {
@@ -345,19 +374,22 @@ public class XlsxWriter {
         }
         VerticalAlignment va = c.vAlign == Cell.VAlign.TOP ? VerticalAlignment.TOP
                 : c.vAlign == Cell.VAlign.BOTTOM ? VerticalAlignment.BOTTOM : VerticalAlignment.CENTER;
-        String key = pt + "|" + c.bold + "|" + c.fontRgb + "|" + c.bgRgb + "|" + ha + "|" + va + "|" + c.noBorder;
+        int indent = (ha == HorizontalAlignment.LEFT && c.indentHu > 0) ? (int) Math.min(15, Math.max(1, Math.round(c.indentHu / 1000.0))) : 0;
+        String key = pt + "|" + c.bold + "|" + c.fontRgb + "|" + c.bgRgb + "|" + ha + "|" + va + "|" + indent
+                + "|" + top + "|" + bottom + "|" + left + "|" + right;
         return ctx.styles.computeIfAbsent(key, k -> {
             XSSFCellStyle s = ctx.wb.createCellStyle();
             s.setFont(ctx.font(pt, c.bold, c.fontRgb));
             s.setWrapText(true);
             s.setVerticalAlignment(va);
             s.setAlignment(ha);
-            XSSFColor bc = new XSSFColor(BORDER_RGB, null);
-            s.setBorderTop((c.noBorder & Cell.NO_TOP) != 0 ? BorderStyle.NONE : BorderStyle.THIN);
-            s.setBorderBottom((c.noBorder & Cell.NO_BOTTOM) != 0 ? BorderStyle.NONE : BorderStyle.THIN);
-            s.setBorderLeft((c.noBorder & Cell.NO_LEFT) != 0 ? BorderStyle.NONE : BorderStyle.THIN);
-            s.setBorderRight((c.noBorder & Cell.NO_RIGHT) != 0 ? BorderStyle.NONE : BorderStyle.THIN);
-            s.setTopBorderColor(bc); s.setBottomBorderColor(bc); s.setLeftBorderColor(bc); s.setRightBorderColor(bc);
+            if (indent > 0) s.setIndention((short) indent);
+            s.setBorderTop(poiBorder(top)); s.setBorderBottom(poiBorder(bottom));
+            s.setBorderLeft(poiBorder(left)); s.setBorderRight(poiBorder(right));
+            if (top != null) s.setTopBorderColor(rgbColor(top.rgb));
+            if (bottom != null) s.setBottomBorderColor(rgbColor(bottom.rgb));
+            if (left != null) s.setLeftBorderColor(rgbColor(left.rgb));
+            if (right != null) s.setRightBorderColor(rgbColor(right.rgb));
             if (c.bgRgb != null) {
                 s.setFillForegroundColor(rgbColor(c.bgRgb));
                 s.setFillPattern(FillPatternType.SOLID_FOREGROUND);

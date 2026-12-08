@@ -60,6 +60,7 @@ public class Settings {
             o.hideOutside = bool(p, "opt.hideOutside", o.hideOutside);
             o.includePictures = bool(p, "opt.includePictures", o.includePictures);
             o.keepFormatting = bool(p, "opt.keepFormatting", o.keepFormatting);
+            o.includeBodyText = bool(p, "opt.includeBodyText", o.includeBodyText);
             try { o.sheetNaming = kr.tableextract.excel.XlsxOptions.SheetNaming.valueOf(p.getProperty("opt.sheetNaming", "AUTO")); } catch (Exception ignored) { }
         } catch (Exception ignored) { }
         return s;
@@ -84,6 +85,7 @@ public class Settings {
             p.setProperty("opt.hideOutside", String.valueOf(options.hideOutside));
             p.setProperty("opt.includePictures", String.valueOf(options.includePictures));
             p.setProperty("opt.keepFormatting", String.valueOf(options.keepFormatting));
+            p.setProperty("opt.includeBodyText", String.valueOf(options.includeBodyText));
             p.setProperty("opt.sheetNaming", options.sheetNaming.name());
             try (Writer w = Files.newBufferedWriter(f, StandardCharsets.UTF_8)) { p.store(w, "table_extract"); }
         } catch (IOException ignored) { }

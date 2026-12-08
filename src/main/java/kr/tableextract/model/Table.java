@@ -23,6 +23,10 @@ public class Table {
     public long heightHu;
     /** 꼬리말(모든 시트에 동일하게 부여). */
     public Footer footer;
+    /** 원본 HWP 에서 한 쪽에 들어가던 묶음이면 true → 인쇄 시 한 쪽 높이에 맞춘다. */
+    public boolean fitOnePage;
+    /** 본문 문단 1줄짜리 표: 쌓을 때 열 격자에 영향 없이 가로 전체를 차지한다. */
+    public boolean fullWidth;
 
     public Table(int index, int nestedIndex, String title, int rows, int cols) {
         this.index = index; this.nestedIndex = nestedIndex;
@@ -36,6 +40,8 @@ public class Table {
         t.colWidthOverride = colWidthOverride;
         t.rowHeightOverride = rowHeightOverride;
         t.footer = footer;
+        t.fitOnePage = fitOnePage;
+        t.fullWidth = fullWidth;
         t.heightHu = heightHu;
         return t;
     }
@@ -92,7 +98,10 @@ public class Table {
         final long TOL = 500;
         List<long[]> bounds = new ArrayList<>();
         TreeSet<Long> all = new TreeSet<>();
+        boolean anyGrid = false;
+        for (Table t : parts) if (!t.fullWidth) anyGrid = true;
         for (Table t : parts) {
+            if (t.fullWidth && anyGrid) { bounds.add(null); continue; }      // 본문 문단은 격자에 영향 없음
             long[] w = t.colWidths();
             long[] b = new long[w.length + 1];
             for (int i = 0; i < w.length; i++) b[i + 1] = b[i] + w[i];
@@ -115,6 +124,7 @@ public class Table {
             Table t = parts.get(p);
             long[] b = bounds.get(p);
             for (Cell c : t.cells) {
+                if (b == null) { out.cells.add(c.moved(c.row + rowOffset, 0, c.rowSpan, cols)); continue; }
                 int s = nearest(grid, b[Math.min(c.col, b.length - 1)]);
                 int e = nearest(grid, b[Math.min(c.col + c.colSpan, b.length - 1)]);
                 if (e <= s) e = Math.min(cols, s + 1);

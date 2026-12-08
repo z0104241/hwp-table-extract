@@ -17,6 +17,7 @@ import kr.dogfoot.hwplib.reader.HWPReader;
 import kr.dogfoot.hwplib.object.bodytext.control.ControlFooter;
 import kr.dogfoot.hwplib.object.bodytext.control.gso.ControlPicture;
 import kr.dogfoot.hwplib.object.docinfo.CharShape;
+import kr.tableextract.model.Border;
 import kr.tableextract.model.Cell;
 import kr.tableextract.model.Footer;
 import kr.tableextract.model.Img;
@@ -36,11 +37,13 @@ public class HwpTableExtractor {
     private static final int MAX_TITLE = 25;
     private static final double TOLERANCE = 1.02;
     private static final long DEFAULT_BODY_HEIGHT = 70000;
+    private static final long DEFAULT_BODY_WIDTH = 46000;
 
     private static class Entry {
         Table table;
         boolean breakBefore;
         long bodyHeight;
+        boolean exact;            // 쪽 위치를 원본 줄 배치(LineSeg)로 알 수 있음
     }
 
     private List<BorderFill> borderFills = List.of();
@@ -80,16 +83,27 @@ public class HwpTableExtractor {
     private void walkTop(ParagraphListInterface list) {
         String pendingTitle = null;
         boolean pendingBreak = true;            // 구역 시작은 새 페이지
-        long bodyHeight = DEFAULT_BODY_HEIGHT;
+        long bodyHeight = DEFAULT_BODY_HEIGHT, bodyWidth = DEFAULT_BODY_WIDTH;
+        long prevY = -1;                       // 앞 문단 마지막 줄의 세로 위치. 이보다 작아지면 새 쪽
         for (int i = 0; i < list.getParagraphCount(); i++) {
             Paragraph p = list.getParagraph(i);
             if (i > 0 && forcesPageBreak(p)) pendingBreak = true;
+            boolean exact = false;
+            try {
+                var ls = p.getLineSeg() == null ? null : p.getLineSeg().getLineSegItemList();
+                if (ls != null && !ls.isEmpty()) {
+                    exact = true;
+                    long y0 = ls.get(0).getLineVerticalPosition();
+                    if (prevY >= 0 && y0 + 50 < prevY) pendingBreak = true;
+                    prevY = ls.get(ls.size() - 1).getLineVerticalPosition();
+                }
+            } catch (Exception ignored) { }
             boolean hasTable = false;
             if (p.getControlList() != null) {
                 List<ControlTable> inline = new ArrayList<>(), floating = new ArrayList<>();
                 for (Control c : p.getControlList()) {
                     if (c.getType() == ControlType.SectionDefine) {
-                        bodyHeight = bodyHeight((ControlSectionDefine) c);
+                        long[] box = bodyBox((ControlSectionDefine) c); bodyWidth = box[0]; bodyHeight = box[1];
                     } else if (c.getType() == ControlType.Footer) {
                         Footer f = readFooter((ControlFooter) c);
                         if (f != null) footers.add(f);
@@ -105,6 +119,7 @@ public class HwpTableExtractor {
                     Entry e = new Entry();
                     e.breakBefore = pendingBreak;
                     e.bodyHeight = bodyHeight;
+                    e.exact = exact;
                     e.table = buildTable(inline.get(k), pendingTitle, k == 0 ? floating : List.of(), rejected);
                     entries.add(e);
                     pendingTitle = null;
@@ -120,6 +135,19 @@ public class HwpTableExtractor {
             if (!hasTable) {
                 String t = paragraphText(p);
                 if (!t.isEmpty()) pendingTitle = t;
+                if (opts.includeBodyText) {
+                    Table bt = null;
+                    try { bt = bodyParagraph(p, bodyWidth); } catch (Exception ignored) { }
+                    if (bt != null) {
+                        Entry e = new Entry();
+                        e.breakBefore = pendingBreak;
+                        e.bodyHeight = bodyHeight;
+                        e.exact = exact;
+                        e.table = bt;
+                        entries.add(e);
+                        pendingBreak = false;
+                    }
+                }
             }
         }
     }
@@ -134,15 +162,51 @@ public class HwpTableExtractor {
         }
     }
 
-    private static long bodyHeight(ControlSectionDefine sd) {
+    /** {본문 너비, 본문 높이} (HWPUNIT). 용지 크기는 세로 기준으로 저장되고 가로 용지는 방향 값으로 구분된다. */
+    private static long[] bodyBox(ControlSectionDefine sd) {
         try {
             PageDef pd = sd.getPageDef();
-            long h = pd.getPaperHeight() - pd.getTopMargin() - pd.getBottomMargin()
-                    - pd.getHeaderMargin() - pd.getFooterMargin();
-            return h > 10000 ? h : DEFAULT_BODY_HEIGHT;
+            long pw = pd.getPaperWidth(), ph = pd.getPaperHeight();
+            if (pd.getProperty().getPaperDirection() == kr.dogfoot.hwplib.object.bodytext.control.sectiondefine.PaperDirection.Landscape) {
+                long t = pw; pw = ph; ph = t;
+            }
+            long w = pw - pd.getLeftMargin() - pd.getRightMargin();
+            long h = ph - pd.getTopMargin() - pd.getBottomMargin() - pd.getHeaderMargin() - pd.getFooterMargin();
+            return new long[]{w > 10000 ? w : DEFAULT_BODY_WIDTH, h > 10000 ? h : DEFAULT_BODY_HEIGHT};
         } catch (Exception e) {
-            return DEFAULT_BODY_HEIGHT;
+            return new long[]{DEFAULT_BODY_WIDTH, DEFAULT_BODY_HEIGHT};
         }
+    }
+
+    /** 문단의 줄 배치에서 구한 높이(HWPUNIT). 정보가 없으면 글자 수로 추정. */
+    private long paraHeight(Paragraph p, Cell c) {
+        try {
+            var ls = p.getLineSeg() == null ? null : p.getLineSeg().getLineSegItemList();
+            if (ls != null && !ls.isEmpty()) {
+                var first = ls.get(0); var last = ls.get(ls.size() - 1);
+                long h = last.getLineVerticalPosition() + last.getLineHeight() - first.getLineVerticalPosition();
+                if (h > 0) return h;
+            }
+        } catch (Exception ignored) { }
+        return (long) Math.max(1000, kr.tableextract.model.TextMetrics.estimateHeight(c, 10, c.widthHu));
+    }
+
+    /** 표 밖 본문 문단 1개 → 가로 전체를 차지하는 1칸짜리 표. 글자도 그림도 없으면 null. */
+    private Table bodyParagraph(Paragraph p, long widthHu) {
+        Cell c = paraCell(p, widthHu, null);
+        if (c.text.trim().isEmpty() && c.images.isEmpty()) return null;
+        long h = paraHeight(p, c);
+        if (!c.images.isEmpty() && c.text.isEmpty()) {
+            long ih = 0;
+            for (var im : c.images) ih = Math.max(ih, im.heightHu);
+            h = Math.max(h, ih);
+        }
+        Cell tc = new Cell(0, 0, 1, 1, c.text.trim().isEmpty() ? "" : c.text, widthHu, h, null).copyFormatFrom(c);
+        Table t = new Table(0, 0, "", 1, 1);
+        t.fullWidth = true;
+        t.heightHu = h;
+        t.cells.add(tc);
+        return t;
     }
 
     // ---------------------------------------------------------------- 페이지 그룹
@@ -153,7 +217,7 @@ public class HwpTableExtractor {
         int groupNo = 0;
         for (Entry e : entries) {
             long h = e.table.heightHu;
-            boolean overflow = !cur.isEmpty() && acc + h > e.bodyHeight * TOLERANCE;
+            boolean overflow = !e.exact && !cur.isEmpty() && acc + h > e.bodyHeight * TOLERANCE;      // 줄 배치를 알면 그 쪽 나눔을 그대로 따른다
             if (!cur.isEmpty() && (e.breakBefore || overflow || !opts.mergePageTables)) {
                 flush(cur, ++groupNo, out);
                 cur = new ArrayList<>();
@@ -172,7 +236,11 @@ public class HwpTableExtractor {
         List<Table> parts = new ArrayList<>();
         for (Entry e : group) parts.add(e.table);
         String title = group.get(0).table.title;
-        out.add(Table.stack(groupNo, title, parts));
+        Table st = Table.stack(groupNo, title, parts);
+        long sum = 0;
+        for (Table p : parts) sum += p.heightHu;
+        st.fitOnePage = sum <= group.get(0).bodyHeight * TOLERANCE;
+        out.add(st);
     }
 
     // ---------------------------------------------------------------- 꼬리말 / 그림 / 서식
@@ -218,7 +286,12 @@ public class HwpTableExtractor {
                 int binId = pic.getShapeComponentPicture().getPictureInfo().getBinItemID();
                 var list = hwp.getBinData() == null ? null : hwp.getBinData().getEmbeddedBinaryDataList();
                 if (list == null) continue;
-                String prefix = String.format("BIN%04X", binId).toLowerCase();
+                // 그림 번호 = DocInfo BinData 목록의 순번(1부터). 실제 저장 이름은 그 항목의 BinDataID
+                int storage = binId;
+                var bl = hwp.getDocInfo() == null ? null : hwp.getDocInfo().getBinDataList();
+                if (bl != null && binId >= 1 && binId <= bl.size() && bl.get(binId - 1).getBinDataID() > 0)
+                    storage = bl.get(binId - 1).getBinDataID();
+                String prefix = String.format("BIN%04X", storage).toLowerCase();
                 for (var d : list) {
                     String n = d.getName() == null ? "" : d.getName().toLowerCase();
                     if (n.startsWith(prefix) && d.getData() != null) {
@@ -232,47 +305,148 @@ public class HwpTableExtractor {
         return out;
     }
 
-    /** 셀의 첫 번째 글자가 있는 문단 기준으로 글자 크기/굵기/색/정렬을 읽는다. */
-    private void applyFormat(Cell cell, kr.dogfoot.hwplib.object.bodytext.control.table.Cell src) {
-        var pl = src.getParagraphList();
-        Paragraph target = null;
-        for (int i = 0; i < pl.getParagraphCount(); i++) {
-            Paragraph p = pl.getParagraph(i);
-            if (!rawText(p).isBlank()) { target = p; break; }
+    // ---------------------------------------------------------------- 글자 서식 / 셀 변환
+    /** 글자 서식(크기·굵기·색). */
+    private static final class Fmt {
+        final double pt;
+        final boolean bold;
+        final Integer rgb;
+        Fmt(double pt, boolean bold, Integer rgb) { this.pt = pt; this.bold = bold; this.rgb = rgb; }
+        boolean same(Fmt o) {
+            return o != null && Math.abs(pt - o.pt) < 0.01 && bold == o.bold && java.util.Objects.equals(rgb, o.rgb);
         }
-        for (int i = 0; i < pl.getParagraphCount(); i++) cell.images.addAll(imagesOf(pl.getParagraph(i)));
-        try {
-            var va = src.getListHeader().getProperty().getTextVerticalAlignment();
-            if (va != null) cell.vAlign = switch (va) {
-                case Top -> Cell.VAlign.TOP;
-                case Bottom -> Cell.VAlign.BOTTOM;
-                default -> Cell.VAlign.CENTER;
-            };
-        } catch (Exception ignored) { }
-        if (target == null) return;
-        applyParaFormat(cell, target);
     }
 
-    /** 문단의 첫 글자 서식(크기/굵기/색)과 정렬을 셀에 적용. */
-    private void applyParaFormat(Cell cell, Paragraph target) {
-        try {
-            var pairs = target.getCharShape().getPositonShapeIdPairList();
-            if (pairs != null && !pairs.isEmpty()) {
-                int id = (int) pairs.get(0).getShapeId();
-                if (id >= 0 && id < charShapes.size()) {
-                    CharShape cs = charShapes.get(id);
-                    cell.fontPt = cs.getBaseSize() / 100.0;
-                    cell.bold = cs.getProperty().isBold();
-                    var col = cs.getCharColor();
-                    if (col != null) {
-                        int rgb = ((col.getR() & 0xFF) << 16) | ((col.getG() & 0xFF) << 8) | (col.getB() & 0xFF);
-                        if (rgb != 0) cell.fontRgb = rgb;
-                    }
+    private final java.util.Map<Integer, Fmt> fmtCache = new java.util.HashMap<>();
+
+    private Fmt fmtOf(int id) {
+        if (id < 0 || id >= charShapes.size()) return null;
+        return fmtCache.computeIfAbsent(id, k -> {
+            CharShape cs = charShapes.get(k);
+            Integer rgb = null;
+            var col = cs.getCharColor();
+            if (col != null) {
+                int v = ((col.getR() & 0xFF) << 16) | ((col.getG() & 0xFF) << 8) | (col.getB() & 0xFF);
+                if (v != 0) rgb = v;
+            }
+            return new Fmt(cs.getBaseSize() / 100.0, cs.getProperty().isBold(), rgb);
+        });
+    }
+
+    /** 글자별 서식을 함께 모으는 텍스트 버퍼. */
+    private static final class Rich {
+        final StringBuilder sb = new StringBuilder();
+        final List<Fmt> fm = new ArrayList<>();
+
+        void add(char ch, Fmt f) { sb.append(ch); fm.add(f); }
+
+        void add(String s, Fmt f) { for (int i = 0; i < s.length(); i++) add(s.charAt(i), f); }
+
+        /** 줄 끝 공백 제거 + 앞뒤 빈 줄 제거. */
+        void finish() {
+            StringBuilder nsb = new StringBuilder();
+            List<Fmt> nf = new ArrayList<>();
+            int n = sb.length(), ls = 0;
+            for (int i = 0; i <= n; i++) {
+                if (i == n || sb.charAt(i) == '\n') {
+                    int e = i;
+                    while (e > ls && Character.isWhitespace(sb.charAt(e - 1))) e--;
+                    for (int k = ls; k < e; k++) { nsb.append(sb.charAt(k)); nf.add(fm.get(k)); }
+                    if (i < n) { nsb.append('\n'); nf.add(fm.get(i)); }
+                    ls = i + 1;
                 }
             }
-        } catch (Exception ignored) { }
-        Cell.HAlign al = alignOf(target);
-        if (al != null) cell.hAlign = al;
+            int a = 0, b = nsb.length();
+            while (a < b && nsb.charAt(a) == '\n') a++;
+            while (b > a && nsb.charAt(b - 1) == '\n') b--;
+            sb.setLength(0);
+            sb.append(nsb, a, b);
+            fm.clear();
+            fm.addAll(nf.subList(a, b));
+        }
+
+        String text() { return sb.toString(); }
+
+        /** 글자가 있는 첫 위치의 서식(없으면 첫 글자). */
+        Fmt firstFmt() {
+            for (int i = 0; i < sb.length(); i++) if (!Character.isWhitespace(sb.charAt(i)) && fm.get(i) != null) return fm.get(i);
+            return fm.isEmpty() ? null : fm.get(0);
+        }
+
+        /** 글자 서식이 서로 다를 때만 구간 목록, 같으면 null. */
+        List<Cell.Run> runs(Fmt def) {
+            Fmt first = null;
+            boolean differ = false;
+            for (int i = 0; i < sb.length(); i++) {
+                if (Character.isWhitespace(sb.charAt(i))) continue;
+                Fmt f = fm.get(i) != null ? fm.get(i) : def;
+                if (first == null) first = f;
+                else if (first == null || !first.same(f)) differ = true;
+            }
+            if (!differ) return null;
+            List<Cell.Run> out = new ArrayList<>();
+            int s = 0;
+            for (int i = 1; i <= sb.length(); i++) {
+                Fmt a = fm.get(i - 1) != null ? fm.get(i - 1) : def;
+                Fmt b = i < sb.length() ? (fm.get(i) != null ? fm.get(i) : def) : null;
+                if (i == sb.length() || b == null || !a.same(b)) {
+                    if (a != null) out.add(new Cell.Run(s, i, a.pt, a.bold, a.rgb));
+                    s = i;
+                }
+            }
+            return out;
+        }
+    }
+
+    /** 문단의 글자를 (서식 위치에 맞춰) 버퍼에 추가. */
+    private void appendPara(Rich rb, Paragraph p) {
+        if (p.getText() == null) return;
+        var pairs = p.getCharShape() == null ? null : p.getCharShape().getPositonShapeIdPairList();
+        int pi = 0, pos = 0;
+        Fmt cur = (pairs == null || pairs.isEmpty()) ? null : fmtOf((int) pairs.get(0).getShapeId());
+        for (var ch : p.getText().getCharList()) {
+            while (pairs != null && pi + 1 < pairs.size() && pairs.get(pi + 1).getPosition() <= pos) {
+                pi++;
+                cur = fmtOf((int) pairs.get(pi).getShapeId());
+            }
+            int code = ch.getCode();
+            switch (ch.getType()) {
+                case Normal -> { if (code >= 32) rb.add((char) code, cur); }
+                case ControlChar -> {
+                    if (code == 10) rb.add('\n', cur);
+                    else if (code == 30 || code == 31) rb.add(' ', cur);
+                    else if (code == 24) rb.add('-', cur);
+                }
+                case ControlInline -> { if (code == 9) rb.add("    ", cur); }
+                default -> { }
+            }
+            pos += ch.getCharSize();
+        }
+    }
+
+    /** 셀에 글자 서식(첫 글자 기준) · 구간 서식 · 문단 정렬/들여쓰기 적용. */
+    private void applyRich(Cell cell, Rich rb, Paragraph para) {
+        Fmt f = rb.firstFmt();
+        if (f != null) { cell.fontPt = f.pt; cell.bold = f.bold; cell.fontRgb = f.rgb; }
+        cell.runs = rb.runs(f);
+        if (para != null) {
+            Cell.HAlign al = alignOf(para);
+            if (al != null) cell.hAlign = al;
+            cell.indentHu = indentOf(para);
+        }
+    }
+
+    /** 본문/블록용 문단 1개 → 셀(테두리 없음, 위쪽 정렬). */
+    private Cell paraCell(Paragraph p, long widthHu, Integer bg) {
+        Rich rb = new Rich();
+        appendPara(rb, p);
+        rb.finish();
+        Cell tc = new Cell(0, 0, 1, 1, rb.text(), widthHu, 0, bg);
+        applyRich(tc, rb, p);
+        tc.vAlign = Cell.VAlign.TOP;
+        if (tc.hAlign == null) tc.hAlign = Cell.HAlign.LEFT;
+        tc.images.addAll(imagesOf(p));
+        return tc;
     }
 
     private Cell.HAlign alignOf(Paragraph p) {
@@ -291,49 +465,85 @@ public class HwpTableExtractor {
         return null;
     }
 
+    private long indentOf(Paragraph p) {
+        try {
+            int sid = p.getHeader().getParaShapeId();
+            if (sid >= 0 && sid < paraShapes.size()) {
+                var ps = paraShapes.get(sid);
+                return Math.max(0, ps.getLeftMargin() + Math.max(0, ps.getIndent()));
+            }
+        } catch (Exception ignored) { }
+        return 0;
+    }
+
+    // ---------------------------------------------------------------- 테두리
+    private void applyBorders(Cell cell, int borderFillId) {
+        int idx = borderFillId - 1;
+        if (idx < 0 || idx >= borderFills.size()) return;
+        BorderFill bf = borderFills.get(idx);
+        cell.top = border(bf.getTopBorder());
+        cell.bottom = border(bf.getBottomBorder());
+        cell.left = border(bf.getLeftBorder());
+        cell.right = border(bf.getRightBorder());
+    }
+
+    private static Border border(kr.dogfoot.hwplib.object.docinfo.borderfill.EachBorder e) {
+        try {
+            if (e == null || e.getType() == null) return null;
+            String t = e.getType().name();
+            Border.Style st;
+            switch (t) {
+                case "None" -> { return null; }
+                case "Dash" -> st = Border.Style.DASH;
+                case "Dot", "CircleDot" -> st = Border.Style.DOT;
+                case "DashDot" -> st = Border.Style.DASH_DOT;
+                case "DashDotDot" -> st = Border.Style.DASH_DOT_DOT;
+                case "LongDash" -> st = Border.Style.LONG_DASH;
+                case "Double", "ThinThick", "ThickThin", "ThinThickThin" -> st = Border.Style.DOUBLE;
+                default -> st = Border.Style.SOLID;
+            }
+            double mm = 0.12;
+            if (e.getThickness() != null) {
+                String n = e.getThickness().name();                  // MM0_12 → 0.12
+                if (n.startsWith("MM")) mm = Double.parseDouble(n.substring(2).replace('_', '.'));
+            }
+            int rgb = 0;
+            var c = e.getColor();
+            if (c != null) rgb = ((c.getR() & 0xFF) << 16) | ((c.getG() & 0xFF) << 8) | (c.getB() & 0xFF);
+            return new Border(st, mm, rgb);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
     // ---------------------------------------------------------------- 표 변환
-    /** HWP 셀 → 모델 셀(텍스트 + 첫 글자 서식 + 그림). */
+    /** HWP 셀 → 모델 셀(글자·서식·그림·테두리). */
     private Cell baseCell(kr.dogfoot.hwplib.object.bodytext.control.table.Cell c) {
         ListHeaderForCell h = c.getListHeader();
         var pl = c.getParagraphList();
-        // 문단별로 정리해 앞뒤 빈 문단을 버리고 '\n' 으로 잇는다(문단 위치를 기록해 두었다가 서식이 다르면 Run 으로 남김)
-        List<String> texts = new ArrayList<>();
-        List<Paragraph> paras = new ArrayList<>();
-        for (int i = 0; i < pl.getParagraphCount(); i++) {
-            paras.add(pl.getParagraph(i));
-            texts.add(cleanup(rawText(pl.getParagraph(i))));
-        }
-        int from = 0, to = texts.size();
-        while (from < to && texts.get(from).isBlank()) from++;
-        while (to > from && texts.get(to - 1).isBlank()) to--;
-        StringBuilder sb = new StringBuilder();
-        List<int[]> spans = new ArrayList<>();
+        int n = pl.getParagraphCount();
+        int from = 0, to = n;
+        while (from < to && cleanup(rawText(pl.getParagraph(from))).isBlank()) from++;
+        while (to > from && cleanup(rawText(pl.getParagraph(to - 1))).isBlank()) to--;
+        Rich rb = new Rich();
         for (int i = from; i < to; i++) {
-            if (i > from) sb.append('\n');
-            int s = sb.length();
-            sb.append(texts.get(i));
-            spans.add(new int[]{s, sb.length(), i});
+            if (i > from) rb.add('\n', null);
+            appendPara(rb, pl.getParagraph(i));
         }
+        rb.finish();
         Cell cell = new Cell(h.getRowIndex(), h.getColIndex(), h.getRowSpan(), h.getColSpan(),
-                sb.toString(), h.getWidth(), h.getHeight(), bgColor(h.getBorderFillId()));
-        applyFormat(cell, c);
-        if (spans.size() > 1) {
-            List<Cell.Run> runs = new ArrayList<>();
-            boolean differ = false;
-            Cell ref = null;
-            for (int[] sp : spans) {
-                Cell tmp = new Cell(0, 0, 1, 1, "", 0, 0, null);
-                applyParaFormat(tmp, paras.get(sp[2]));
-                double pt = tmp.fontPt > 0 ? tmp.fontPt : (cell.fontPt > 0 ? cell.fontPt : 10);
-                runs.add(new Cell.Run(sp[0], sp[1], pt, tmp.bold, tmp.fontRgb));
-                if (sp[1] > sp[0]) {
-                    if (ref == null) ref = tmp;
-                    else if (Math.abs(ref.fontPt - tmp.fontPt) > 0.01 || ref.bold != tmp.bold
-                            || !java.util.Objects.equals(ref.fontRgb, tmp.fontRgb)) differ = true;
-                }
-            }
-            if (differ) cell.runs = runs;
-        }
+                rb.text(), h.getWidth(), h.getHeight(), bgColor(h.getBorderFillId()));
+        applyRich(cell, rb, from < to ? pl.getParagraph(from) : null);
+        for (int i = 0; i < n; i++) cell.images.addAll(imagesOf(pl.getParagraph(i)));
+        try {
+            var va = h.getProperty().getTextVerticalAlignment();
+            if (va != null) cell.vAlign = switch (va) {
+                case Top -> Cell.VAlign.TOP;
+                case Bottom -> Cell.VAlign.BOTTOM;
+                default -> Cell.VAlign.CENTER;
+            };
+        } catch (Exception ignored) { }
+        applyBorders(cell, h.getBorderFillId());
         return cell;
     }
 
@@ -490,43 +700,46 @@ public class HwpTableExtractor {
     /** 복합 셀(문단+중첩표)을 사각형 [x0,x1]x[y0,y1] 안에 위에서 아래로 배치. */
     private void emitCell(List<Piece> out, List<Block> bl, Cell base, long x0, long y0, long x1, long y1) {
         long cur = y0;
-        List<Piece> flow = new ArrayList<>();      // 문단/여백 조각(테두리 정리 대상)
+        List<Piece> flow = new ArrayList<>();      // 문단/여백 조각(위·아래 테두리 정리 대상)
         boolean firstIsFlow = !bl.isEmpty() && bl.get(0).cell != null;
         for (Block b : bl) {
             if (b.cell != null) {
+                b.cell.left = base.left;           // 바깥 셀의 좌우 테두리만 이어 받는다(위·아래는 아래에서 처리)
+                b.cell.right = base.right;
                 Piece p = new Piece(x0, cur, x1, cur + b.h, b.cell);
-                b.cell.noBorder = Cell.NO_TOP | Cell.NO_BOTTOM;
                 flow.add(p); out.add(p);
             } else {
                 long ox = x0 + b.offX;
                 for (Piece tp : b.table.pieces) out.add(tp.shifted(ox, cur));
-                if (b.offX > GRID_TOL_X) out.add(spacer(base, x0, cur, ox, cur + b.h, Cell.NO_TOP | Cell.NO_BOTTOM | Cell.NO_RIGHT));
+                if (b.offX > GRID_TOL_X) out.add(spacer(base, x0, cur, ox, cur + b.h, Cell.LEFT));
                 long rest = x1 - (ox + b.table.w);
-                if (rest > GRID_TOL_X) out.add(spacer(base, ox + b.table.w, cur, x1, cur + b.h, Cell.NO_TOP | Cell.NO_BOTTOM | Cell.NO_LEFT));
+                if (rest > GRID_TOL_X) out.add(spacer(base, ox + b.table.w, cur, x1, cur + b.h, Cell.RIGHT));
             }
             cur += b.h;
         }
         boolean lastIsFlow = !bl.isEmpty() && bl.get(bl.size() - 1).cell != null;
         if (y1 - cur > GRID_TOL_Y) {
-            Cell fc = spacerCell(base, Cell.NO_TOP);
-            Piece p = new Piece(x0, cur, x1, y1, fc);
+            Piece p = new Piece(x0, cur, x1, y1, spacerCell(base, Cell.LEFT | Cell.RIGHT | Cell.BOTTOM | (bl.isEmpty() ? Cell.TOP : 0)));
             flow.add(p); out.add(p);
-            lastIsFlow = true;
+            lastIsFlow = false;                     // 마지막 아래 테두리는 위 filler 가 이미 가짐
         }
         if (!flow.isEmpty()) {
-            if (firstIsFlow) flow.get(0).cell.noBorder &= ~Cell.NO_TOP;
-            if (lastIsFlow) flow.get(flow.size() - 1).cell.noBorder &= ~Cell.NO_BOTTOM;
+            if (firstIsFlow) flow.get(0).cell.top = base.top;
+            if (lastIsFlow) flow.get(flow.size() - 1).cell.bottom = base.bottom;
         }
-        // 셀 안 그림이 있으면 첫 문단 조각에 붙는다(buildBlocks 에서 처리)
     }
 
-    private Piece spacer(Cell base, long x0, long y0, long x1, long y1, int noBorder) {
-        return new Piece(x0, y0, x1, y1, spacerCell(base, noBorder));
+    private Piece spacer(Cell base, long x0, long y0, long x1, long y1, int keepSides) {
+        return new Piece(x0, y0, x1, y1, spacerCell(base, keepSides));
     }
 
-    private Cell spacerCell(Cell base, int noBorder) {
+    /** 바깥 셀의 배경색과, keepSides(TOP|BOTTOM|LEFT|RIGHT) 변의 테두리만 가진 빈 칸. */
+    private Cell spacerCell(Cell base, int keepSides) {
         Cell c = new Cell(0, 0, 1, 1, "", 0, 0, base.bgRgb);
-        c.noBorder = noBorder;
+        if ((keepSides & Cell.TOP) != 0) c.top = base.top;
+        if ((keepSides & Cell.BOTTOM) != 0) c.bottom = base.bottom;
+        if ((keepSides & Cell.LEFT) != 0) c.left = base.left;
+        if ((keepSides & Cell.RIGHT) != 0) c.right = base.right;
         return c;
     }
 
@@ -538,18 +751,12 @@ public class HwpTableExtractor {
         for (int i = 0; i < pl.getParagraphCount(); i++) {
             Paragraph p = pl.getParagraph(i);
             List<ControlTable> tabs = tablesOf(p);
-            String text = cleanup(rawText(p));
-            List<Img> imgs = imagesOf(p);
-            if (!text.isBlank() || tabs.isEmpty() || !imgs.isEmpty()) {
-                Cell tc = new Cell(0, 0, 1, 1, text, base.widthHu, 0, base.bgRgb);
-                applyParaFormat(tc, p);
-                tc.vAlign = Cell.VAlign.TOP;
-                if (tc.hAlign == null) tc.hAlign = Cell.HAlign.LEFT;
-                tc.images.addAll(imgs);
+            Cell tc = paraCell(p, base.widthHu, base.bgRgb);
+            if (!tc.text.isBlank() || tabs.isEmpty() || !tc.images.isEmpty()) {
                 Block b = new Block();
                 b.cell = tc;
-                b.h = estimateHeight(text, tc.fontPt > 0 ? tc.fontPt : 10, tc.bold, avail);
-                if (!imgs.isEmpty()) b.h = Math.max(b.h, imgs.get(0).heightHu + 200);
+                b.h = kr.tableextract.model.TextMetrics.estimateHeight(tc, 10, avail);
+                if (!tc.images.isEmpty()) b.h = Math.max(b.h, tc.images.get(0).heightHu + 200);
                 out.add(b);
             }
             Cell.HAlign al = alignOf(p);
@@ -563,10 +770,6 @@ public class HwpTableExtractor {
             }
         }
         return out;
-    }
-
-    static long estimateHeight(String text, double pt, boolean bold, long availHu) {
-        return kr.tableextract.model.TextMetrics.estimateHeight(text, pt, bold, availHu);
     }
 
     // ---------------------------------------------------------------- 떠 있는 표 겹치기
@@ -599,21 +802,19 @@ public class HwpTableExtractor {
         }
         pieces.removeAll(hit);
         for (Piece p : hit) {
-            if (ry0 - p.y0 > GRID_TOL_Y) pieces.add(new Piece(p.x0, p.y0, p.x1, ry0, clip(p.cell, Cell.NO_BOTTOM)));
-            if (p.y1 - ry1 > GRID_TOL_Y) pieces.add(new Piece(p.x0, ry1, p.x1, p.y1, clip(p.cell, Cell.NO_TOP)));
+            if (ry0 - p.y0 > GRID_TOL_Y) pieces.add(new Piece(p.x0, p.y0, p.x1, ry0, clip(p.cell, Cell.BOTTOM)));
+            if (p.y1 - ry1 > GRID_TOL_Y) pieces.add(new Piece(p.x0, ry1, p.x1, p.y1, clip(p.cell, Cell.TOP)));
             long m0 = Math.max(p.y0, ry0), m1 = Math.min(p.y1, ry1);
-            if (rx0 - p.x0 > 1500) pieces.add(new Piece(p.x0, m0, rx0, m1, clip(p.cell, Cell.NO_TOP | Cell.NO_BOTTOM | Cell.NO_RIGHT)));
-            if (p.x1 - rx1 > 1500) pieces.add(new Piece(rx1, m0, p.x1, m1, clip(p.cell, Cell.NO_TOP | Cell.NO_BOTTOM | Cell.NO_LEFT)));
+            if (rx0 - p.x0 > 1500) pieces.add(new Piece(p.x0, m0, rx0, m1, clip(p.cell, Cell.TOP | Cell.BOTTOM | Cell.RIGHT)));
+            if (p.x1 - rx1 > 1500) pieces.add(new Piece(rx1, m0, p.x1, m1, clip(p.cell, Cell.TOP | Cell.BOTTOM | Cell.LEFT)));
         }
         for (Piece p : al.pieces)
             pieces.add(new Piece(rx0 + Math.round(p.x0 * scale), ay + p.y0, rx0 + Math.round(p.x1 * scale), ay + p.y1, p.cell));
         return true;
     }
 
-    private static Cell clip(Cell c, int extraNoBorder) {
-        Cell n = c.moved(0, 0, 1, 1);
-        n.noBorder |= extraNoBorder;
-        return n;
+    private static Cell clip(Cell c, int clearSides) {
+        return c.withoutSides(clearSides);
     }
 
     // ---------------------------------------------------------------- 조각 → 격자 표

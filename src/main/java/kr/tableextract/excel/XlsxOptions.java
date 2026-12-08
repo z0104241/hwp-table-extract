@@ -23,12 +23,14 @@ public class XlsxOptions {
     public boolean includePictures = true;
     /** 글자 크기/굵기/색/배경색 등 HWP 서식을 재현한다. false 면 기본 서식. */
     public boolean keepFormatting = true;
+    /** 표 밖의 본문 문단(제목·안내문)을 시트에 넣는다. */
+    public boolean includeBodyText = true;
 
     public XlsxOptions copy() {
         XlsxOptions o = new XlsxOptions();
         o.mergePageTables = mergePageTables; o.prefixNumber = prefixNumber; o.sheetNaming = sheetNaming;
         o.includeFooter = includeFooter; o.hideOutside = hideOutside; o.includePictures = includePictures;
-        o.keepFormatting = keepFormatting;
+        o.keepFormatting = keepFormatting; o.includeBodyText = includeBodyText;
         return o;
     }
 }
