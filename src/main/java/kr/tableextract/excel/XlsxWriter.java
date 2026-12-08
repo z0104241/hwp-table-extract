@@ -41,9 +41,13 @@ public class XlsxWriter {
     static final double PX_PER_HU = 1.0 / 75.0;     // 96dpi
 
     public static void write(List<Table> tables, File out) throws Exception {
+        write(tables, out, new XlsxOptions());
+    }
+
+    public static void write(List<Table> tables, File out, XlsxOptions opts) throws Exception {
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
-            SheetNamer namer = new SheetNamer();
-            Ctx ctx = new Ctx(wb);
+            SheetNamer namer = new SheetNamer(opts);
+            Ctx ctx = new Ctx(wb, opts);
             for (Table t : tables) writeSheet(ctx, namer.nameFor(t), t);
             try (OutputStream os = new FileOutputStream(out)) {
                 wb.write(os);
@@ -56,7 +60,8 @@ public class XlsxWriter {
         final XSSFWorkbook wb;
         final Map<String, XSSFFont> fonts = new HashMap<>();
         final Map<String, XSSFCellStyle> styles = new HashMap<>();
-        Ctx(XSSFWorkbook wb) { this.wb = wb; }
+        final XlsxOptions opts;
+        Ctx(XSSFWorkbook wb, XlsxOptions opts) { this.wb = wb; this.opts = opts; }
 
         XSSFFont font(double pt, boolean bold, Integer rgb) {
             String key = pt + "|" + bold + "|" + rgb;
@@ -111,7 +116,7 @@ public class XlsxWriter {
                     org.apache.poi.ss.usermodel.Cell xc = row.createCell(cc);
                     xc.setCellStyle(st);
                     if (r == c.row && cc == c.col && !c.text.isEmpty()) {
-                        if (c.runs != null) {                       // 문단마다 글자 크기/굵기가 다른 셀 → 서식 있는 텍스트
+                        if (c.runs != null && ctx.opts.keepFormatting) {                       // 문단마다 글자 크기/굵기가 다른 셀 → 서식 있는 텍스트
                             org.apache.poi.xssf.usermodel.XSSFRichTextString rt = new org.apache.poi.xssf.usermodel.XSSFRichTextString(c.text);
                             for (Cell.Run run : c.runs)
                                 if (run.end > run.start && run.end <= c.text.length()) rt.applyFont(run.start, run.end, ctx.font(run.pt, run.bold, run.rgb));
@@ -131,7 +136,7 @@ public class XlsxWriter {
         }
 
         int lastRowIndex = t.rows - 1;
-        if (t.footer != null && !t.footer.isEmpty()) {
+        if (ctx.opts.includeFooter && t.footer != null && !t.footer.isEmpty()) {
             lastRowIndex = t.rows + 1;           // 스페이서 + 꼬리 행
             if (drawing == null) drawing = sh.createDrawingPatriarch();
             writeFooter(ctx, sh, drawing, t, colPx, rowPt);
@@ -148,7 +153,7 @@ public class XlsxWriter {
         sh.setMargin(PageMargin.RIGHT, 0.4);
         sh.setMargin(PageMargin.TOP, 0.6);
         sh.setMargin(PageMargin.BOTTOM, 0.4);
-        hideOutsideContent(ctx.wb, sh, t.cols, lastRowIndex);
+        if (ctx.opts.hideOutside) hideOutsideContent(ctx.wb, sh, t.cols, lastRowIndex);
     }
 
     /**
@@ -314,6 +319,18 @@ public class XlsxWriter {
 
     // ------------------------------------------------------------------ 셀 스타일
     private static XSSFCellStyle style(Ctx ctx, Cell c) {
+        if (!ctx.opts.keepFormatting) c = plain(c);
+        return styleOf(ctx, c);
+    }
+
+    /** 서식 재현을 끈 경우: 글자 서식/배경색을 지우고 위치·병합·테두리만 남긴다. */
+    private static Cell plain(Cell c) {
+        Cell n = new Cell(c.row, c.col, c.rowSpan, c.colSpan, c.text, c.widthHu, c.heightHu, null);
+        n.vAlign = c.vAlign;
+        return n;
+    }
+
+    private static XSSFCellStyle styleOf(Ctx ctx, Cell c) {
         double pt = c.fontPt > 0 ? c.fontPt : DEFAULT_PT;
         HorizontalAlignment ha;
         if (c.hAlign != null) {

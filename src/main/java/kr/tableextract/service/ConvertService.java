@@ -36,7 +36,7 @@ public class ConvertService {
         });
         ExecutorService p = pool;
         for (ConvertJob j : jobs) {
-            j.status = JobStatus.WAITING; j.message = ""; j.output = null; j.tableCount = 0;
+            j.reset();
             listener.accept(j);
         }
         Thread waiter = new Thread(() -> {
@@ -56,13 +56,17 @@ public class ConvertService {
     public void run(ConvertJob j) {
         if (canceled.get()) { set(j, JobStatus.CANCELED, "취소됨"); return; }
         set(j, JobStatus.RUNNING, "");
+        long t0 = System.currentTimeMillis();
         try {
-            List<Table> tables = HwpTableExtractor.extract(j.source);
+            List<Table> tables = HwpTableExtractor.extract(j.source, settings.options);
             j.tableCount = tables.size();
             if (tables.isEmpty()) { set(j, JobStatus.NO_TABLE, "문서에 표가 없습니다"); return; }
             File out = resolveOutput(j.source);
-            XlsxWriter.write(tables, out);
+            XlsxWriter.write(tables, out, settings.options);
             j.output = out;
+            j.elapsedMs = System.currentTimeMillis() - t0;
+            j.outputBytes = out.length();
+            for (Table t : tables) for (var c : t.cells) j.pictureCount += c.images.size();
             set(j, JobStatus.DONE, "표 " + tables.size() + "개 → " + out.getName());
         } catch (Throwable e) {
             String m = e.getMessage() == null ? e.getClass().getSimpleName() : e.getClass().getSimpleName() + ": " + e.getMessage();

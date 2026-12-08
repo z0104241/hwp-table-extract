@@ -51,8 +51,16 @@ public class HwpTableExtractor {
     private String fileCode = "";
     private final List<Footer> footers = new ArrayList<>();
 
+    private kr.tableextract.excel.XlsxOptions opts = new kr.tableextract.excel.XlsxOptions();
+
     public static List<Table> extract(File file) throws Exception {
-        return new HwpTableExtractor().run(file);
+        return extract(file, new kr.tableextract.excel.XlsxOptions());
+    }
+
+    public static List<Table> extract(File file, kr.tableextract.excel.XlsxOptions options) throws Exception {
+        HwpTableExtractor x = new HwpTableExtractor();
+        if (options != null) x.opts = options;
+        return x.run(file);
     }
 
     private List<Table> run(File file) throws Exception {
@@ -146,7 +154,7 @@ public class HwpTableExtractor {
         for (Entry e : entries) {
             long h = e.table.heightHu;
             boolean overflow = !cur.isEmpty() && acc + h > e.bodyHeight * TOLERANCE;
-            if (!cur.isEmpty() && (e.breakBefore || overflow)) {
+            if (!cur.isEmpty() && (e.breakBefore || overflow || !opts.mergePageTables)) {
                 flush(cur, ++groupNo, out);
                 cur = new ArrayList<>();
                 acc = 0;
@@ -201,6 +209,7 @@ public class HwpTableExtractor {
     /** 문단 안의 그림 컨트롤들을 Img 로 변환. */
     private List<Img> imagesOf(Paragraph p) {
         List<Img> out = new ArrayList<>();
+        if (!opts.includePictures) return out;
         if (p.getControlList() == null) return out;
         for (Control c : p.getControlList()) {
             if (!(c instanceof ControlPicture)) continue;

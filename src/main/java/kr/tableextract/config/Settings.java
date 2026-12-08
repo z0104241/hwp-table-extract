@@ -13,6 +13,7 @@ public class Settings {
     public String outputDir = defaultOutputDir();
     public Conflict conflict = Conflict.NUMBER;
     public int threads = 2;
+    public kr.tableextract.excel.XlsxOptions options = new kr.tableextract.excel.XlsxOptions();
 
     /** 기본 출력 폴더 = 사용자의 '다운로드' 폴더 (폴더 위치를 옮겨 둔 경우도 레지스트리로 확인). */
     public static String defaultOutputDir() {
@@ -52,8 +53,20 @@ public class Settings {
             if (s.outputDir.isBlank()) s.outputDir = defaultOutputDir();
             s.conflict = Conflict.valueOf(p.getProperty("conflict", "NUMBER"));
             s.threads = Math.max(1, Math.min(8, Integer.parseInt(p.getProperty("threads", "2"))));
+            var o = s.options;
+            o.mergePageTables = bool(p, "opt.mergePageTables", o.mergePageTables);
+            o.prefixNumber = bool(p, "opt.prefixNumber", o.prefixNumber);
+            o.includeFooter = bool(p, "opt.includeFooter", o.includeFooter);
+            o.hideOutside = bool(p, "opt.hideOutside", o.hideOutside);
+            o.includePictures = bool(p, "opt.includePictures", o.includePictures);
+            o.keepFormatting = bool(p, "opt.keepFormatting", o.keepFormatting);
+            try { o.sheetNaming = kr.tableextract.excel.XlsxOptions.SheetNaming.valueOf(p.getProperty("opt.sheetNaming", "AUTO")); } catch (Exception ignored) { }
         } catch (Exception ignored) { }
         return s;
+    }
+
+    private static boolean bool(Properties p, String k, boolean d) {
+        return Boolean.parseBoolean(p.getProperty(k, String.valueOf(d)));
     }
 
     public void save() {
@@ -65,6 +78,13 @@ public class Settings {
             p.setProperty("outputDir", outputDir);
             p.setProperty("conflict", conflict.name());
             p.setProperty("threads", String.valueOf(threads));
+            p.setProperty("opt.mergePageTables", String.valueOf(options.mergePageTables));
+            p.setProperty("opt.prefixNumber", String.valueOf(options.prefixNumber));
+            p.setProperty("opt.includeFooter", String.valueOf(options.includeFooter));
+            p.setProperty("opt.hideOutside", String.valueOf(options.hideOutside));
+            p.setProperty("opt.includePictures", String.valueOf(options.includePictures));
+            p.setProperty("opt.keepFormatting", String.valueOf(options.keepFormatting));
+            p.setProperty("opt.sheetNaming", options.sheetNaming.name());
             try (Writer w = Files.newBufferedWriter(f, StandardCharsets.UTF_8)) { p.store(w, "table_extract"); }
         } catch (IOException ignored) { }
     }

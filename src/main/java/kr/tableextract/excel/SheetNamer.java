@@ -9,9 +9,17 @@ import java.util.Set;
 /** Excel 시트명 규칙: 31자 이하, 금지문자 제거, 중복 방지. */
 public class SheetNamer {
     private final Set<String> used = new HashSet<>();
+    private final XlsxOptions opts;
+
+    public SheetNamer() { this(new XlsxOptions()); }
+
+    public SheetNamer(XlsxOptions opts) { this.opts = opts == null ? new XlsxOptions() : opts; }
 
     public String nameFor(Table t) {
-        String base = t.title.isBlank() ? "표" + t.index : t.index + "_" + t.title;
+        boolean numbered = opts.sheetNaming == XlsxOptions.SheetNaming.NUMBERED || t.title.isBlank();
+        String base;
+        if (numbered) base = "표" + t.index;
+        else base = opts.prefixNumber ? t.index + "_" + t.title : t.title;
         String suffix = t.nestedIndex > 0 ? "-내부" + t.nestedIndex : "";
         base = sanitize(base);
         int max = 31 - suffix.length();
