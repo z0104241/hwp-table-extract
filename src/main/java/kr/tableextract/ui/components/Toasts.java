@@ -45,14 +45,13 @@ public final class Toasts {
 
     private void layoutAll() {
         int margin = UIScale.scale(16), gap = UIScale.scale(8);
-        int y = lp.getHeight() - margin - UIScale.scale(34);
-        for (int i = list.size() - 1; i >= 0; i--) {
+        int y = UIScale.scale(112);   // 도구 모음·탭 아래, 오른쪽 위
+        for (int i = 0; i < list.size(); i++) {
             Toast t = list.get(i);
             Dimension d = t.getPreferredSize();
-            y -= d.height;
             t.setBounds(lp.getWidth() - margin - d.width, y, d.width, d.height);
             t.validate();
-            y -= gap;
+            y += d.height + gap;
         }
         lp.repaint();
     }

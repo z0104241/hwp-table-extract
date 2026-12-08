@@ -118,7 +118,81 @@ public final class UiShots {
             }
             on(() -> { f.dispose(); });
         }
+        if (System.getProperty("shots.perf") != null) perf();
+        if (System.getProperty("shots.data") != null) real(new File(System.getProperty("shots.data")));
         System.exit(0);
+    }
+
+    /** 5000개 항목이 빠르게 갱신될 때 EDT 응답 지연을 잰다(-Dshots.perf=1). */
+    private static void perf() throws Exception {
+        Settings s = new Settings();
+        on(() -> { JFrame.setDefaultLookAndFeelDecorated(true); Theme.apply(s); });
+        MainFrame[] fh = new MainFrame[1];
+        on(() -> { fh[0] = new MainFrame(s); fh[0].setSize(1280, 800); fh[0].setVisible(true); });
+        MainFrame f = fh[0];
+        List<ConvertJob> jobs = new ArrayList<>();
+        for (int i = 0; i < 5000; i++) jobs.add(new ConvertJob(new File("D:\\perf\\폴더" + (i % 40), "문서-" + i + ".hwp")));
+        long t0 = System.nanoTime();
+        on(() -> f.addJobs(jobs));
+        System.out.println("perf: add 5000 = " + (System.nanoTime() - t0) / 1_000_000 + "ms");
+        on(() -> f.demoRunning(0, 5000, false));
+        Thread worker = new Thread(() -> {
+            for (ConvertJob j : jobs) {
+                j.status = JobStatus.RUNNING; f.queuePanel().model().touch(j);
+                j.status = JobStatus.DONE; j.tableCount = 2; j.elapsedMs = 500; j.outputBytes = 40_000; j.finishedAt = System.currentTimeMillis();
+                f.queuePanel().model().touch(j);
+                try { Thread.sleep(2); } catch (InterruptedException ignored) { }
+            }
+        });
+        worker.start();
+        long max = 0; int over = 0; List<Long> lat = new ArrayList<>();
+        while (worker.isAlive()) {
+            long a = System.nanoTime();
+            SwingUtilities.invokeAndWait(() -> { });
+            long d = (System.nanoTime() - a) / 1_000_000;
+            max = Math.max(max, d); lat.add(d); if (d > 100) over++;
+            Thread.sleep(50);
+        }
+        java.util.Collections.sort(lat); System.out.println("perf: EDT latency max=" + max + "ms p50=" + lat.get(lat.size() / 2) + "ms p95=" + lat.get(lat.size() * 95 / 100) + "ms over100=" + over + "/" + lat.size());
+        t0 = System.nanoTime();
+        SwingUtilities.invokeAndWait(() -> f.queuePanel().table().selectAll());
+        Thread.sleep(300);
+        System.out.println("perf: selectAll+detail = " + (System.nanoTime() - t0) / 1_000_000 + "ms");
+        on(() -> f.queuePanel().setFilter(kr.tableextract.ui.QueuePanel.Filter.DONE));
+        Thread.sleep(200);
+        shot(f.getRootPane(), "perf-5000");
+    }
+
+    /** 실제 HWP 로 끝까지 돌려 본다(-Dshots.data=<hwp 폴더>). */
+    private static void real(File data) throws Exception {
+        Settings s = new Settings();
+        File o = new File(out, "real-out");
+        s.outputDir = o.getAbsolutePath();
+        s.threads = 2;
+        s.notifyDone = true;
+        on(() -> { JFrame.setDefaultLookAndFeelDecorated(true); Theme.apply(s); });
+        MainFrame[] fh = new MainFrame[1];
+        on(() -> { fh[0] = new MainFrame(s); fh[0].setSize(1280, 800); fh[0].setLocation(20, 20); fh[0].setVisible(true); });
+        MainFrame f = fh[0];
+        on(() -> f.addPaths(List.of(data)));
+        Thread.sleep(1500);
+        shot(f.getRootPane(), "real-1-added");
+        on(f::startAll);
+        Thread.sleep(700);
+        shot(f.getRootPane(), "real-2-running");
+        for (int i = 0; i < 120; i++) {
+            Thread.sleep(500);
+            boolean[] fin = {false};
+            on(() -> { int n = 0; for (ConvertJob j : f.queuePanel().model().jobs()) if (j.isFinished()) n++; fin[0] = n == f.queuePanel().model().getRowCount(); });
+            if (fin[0]) break;
+        }
+        Thread.sleep(800);
+        on(() -> f.queuePanel().table().setRowSelectionInterval(0, 0));
+        Thread.sleep(400);
+        shot(f.getRootPane(), "real-3-done");
+        on(() -> f.queuePanel().table().setRowSelectionInterval(0, f.queuePanel().table().getRowCount() - 1));
+        Thread.sleep(300);
+        shot(f.getRootPane(), "real-4-done-multi");
     }
 
     // 모달 다이얼로그는 setVisible 이 블록하므로 별도 스레드에서 띄우고 EDT 로 그린다.

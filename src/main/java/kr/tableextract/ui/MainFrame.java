@@ -63,6 +63,7 @@ public class MainFrame extends JFrame implements JobActions, HistoryPanel.JobAct
     private long sessionStart;
     private String lastResult = "";
     private boolean statsDirty = true;
+    private String lastOutHtml = "";
     private final javax.swing.Timer tick;
 
     // 동작(메뉴/툴바 공용)
@@ -631,7 +632,7 @@ public class MainFrame extends JFrame implements JobActions, HistoryPanel.JobAct
 
     // ------------------------------------------------------------ 변환 제어
 
-    private void startAll() {
+    public void startAll() {
         if (running) { if (paused) togglePause(); return; }
         List<ConvertJob> todo = new ArrayList<>();
         for (ConvertJob j : queue.model().jobs()) if (j.status == JobStatus.WAITING) todo.add(j);
@@ -1057,8 +1058,9 @@ public class MainFrame extends JFrame implements JobActions, HistoryPanel.JobAct
         }
         startBtn.setText(running && paused ? "계속" : (running ? "변환 중…" : "변환 시작"));
         updateActions();
-        outLabel.setText("<html><span style='color:" + Theme.hex(Theme.muted()) + "'>출력 폴더:</span> <span style='font-family:" + Theme.pathFamily() + "; color:" + Theme.hex(Theme.accent()) + "'>"
-                + esc(settings.outputSameAsSource ? "원본과 같은 폴더" : settings.outputDir) + "</span></html>");
+        String outHtml = "<html><span style='color:" + Theme.hex(Theme.muted()) + "'>출력 폴더:</span> <span style='font-family:" + Theme.pathFamily() + "; color:" + Theme.hex(Theme.accent()) + "'>"
+                + esc(settings.outputSameAsSource ? "원본과 같은 폴더" : settings.outputDir) + "</span></html>";
+        if (!outHtml.equals(lastOutHtml)) { lastOutHtml = outHtml; outLabel.setText(outHtml); }
         String preset = Presets.match(settings.options);
         statusRight.setText("동시 처리 " + settings.threads + "개  ·  프리셋: " + (preset == null ? Presets.CUSTOM : preset));
         if (!running && statusMsg.getText().equals("변환 중…")) statusMsg.setText("준비됨");

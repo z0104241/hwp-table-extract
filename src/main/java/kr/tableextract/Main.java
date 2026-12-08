@@ -33,12 +33,12 @@ public class Main {
                 Theme.apply(s);
                 MainFrame f = new MainFrame(s);
                 f.setVisible(true);
+                if (!initial.isEmpty()) f.addPaths(initial);
                 if (!s.onboardingDone) {
                     s.onboardingDone = true;
                     s.save();
                     new OnboardingDialog(f, s).setVisible(true);
                 }
-                if (!initial.isEmpty()) f.addPaths(initial);
             } catch (Throwable e) {
                 AppLog.error("시작 실패", e);
                 JOptionPane.showMessageDialog(null, "프로그램을 시작하지 못했습니다.\n" + e, "오류", JOptionPane.ERROR_MESSAGE);
