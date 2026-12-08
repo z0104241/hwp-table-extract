@@ -7,6 +7,7 @@ HWP 파일의 표(table)를 추출해 Excel(xlsx)로 변환하는 Windows GUI �
 2. [02-excel-format.md](02-excel-format.md) — 산출물 xlsx 양식 분석 결과(스타일 규격)
 3. [03-checklist.md](03-checklist.md) — 전체 진행 체크리스트 (**작업 후 반드시 갱신**)
 4. [features/](features/) — 기능별 문서 (설계 + 구현 기록 + 기능별 체크리스트)
+   - GUI: 디자인 근거 [F04-ui-design.md](features/F04-ui-design.md), 구현/구조/단축키/설정 키 [F04-gui.md](features/F04-gui.md)
 
 ## 문서 규칙
 - 작업 전: 해당 기능 문서의 "설계"를 읽는다. 없으면 먼저 작성한다.

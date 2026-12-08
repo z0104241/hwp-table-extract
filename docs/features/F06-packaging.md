@@ -25,4 +25,10 @@ JRE 포함 exe를 만들고, Java가 없는 PC에서 실행되는지 검증한�
 
 ## 구현 기록 (2026-12-07)
 - `scripts/build-exe.ps1` 실행 → `dist/table_extract/table_extract.exe` (JRE 포함, 약 151MB).
-- 개선 여지: jlink로 JRE 축소(`--add-modules java.desktop,java.logging,java.xml,java.naming,java.sql,jdk.unsupported`), 아이콘, zip 배포.
+- 개선 여지: jlink로 JRE 축소(`--add-modules java.desktop,java.logging,java.xml,java.naming,java.sql,jdk.unsupported`), zip 배포.
+
+## 구현 기록 (2026-12-08, ui-redesign)
+- `scripts/build-exe.ps1`: build.gradle 의 version 을 읽어 `--app-version`, 그리고 `--icon packaging\app.ico`, `--description`, `--vendor`, `--copyright` 지정. UTF-8 BOM 으로 저장(PowerShell 5.1 에서 한글 인자 유지). `-Xmx768m`.
+- 아이콘: 앱이 Java2D 로 직접 그린다(`ui/theme/AppIcon`). `java -jar ... --gen-icons packaging` 으로 PNG(16~256)와 ICO 를 다시 만든다.
+- 버전/빌드 날짜: `src/main/resources/app.properties` 를 Gradle `processResources` 가 치환 → 정보 창에 표시. 현재 버전 0.2.0.
+- 확인: exe 파일 속성(FileDescription, ProductVersion 0.2.0), 인자로 폴더를 주면 큐에 추가되며 기동됨.

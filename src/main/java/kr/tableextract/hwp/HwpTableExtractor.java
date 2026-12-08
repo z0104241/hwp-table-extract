@@ -66,6 +66,15 @@ public class HwpTableExtractor {
         return x.run(file);
     }
 
+    /** 변환 경고를 함께 돌려받는 버전. */
+    public static List<Table> extract(File file, kr.tableextract.excel.XlsxOptions options, List<String> warningsOut) throws Exception {
+        HwpTableExtractor x = new HwpTableExtractor();
+        if (options != null) x.opts = options;
+        List<Table> r = x.run(file);
+        if (warningsOut != null) warningsOut.addAll(x.warnings());
+        return r;
+    }
+
     private List<Table> run(File file) throws Exception {
         hwp = HWPReader.fromFile(file.getPath());
         java.util.regex.Matcher fm = java.util.regex.Pattern.compile("^(T-\\d{4}-\\d{2}-\\d{2})").matcher(file.getName());
@@ -75,10 +84,35 @@ public class HwpTableExtractor {
             if (hwp.getDocInfo().getParaShapeList() != null) paraShapes = hwp.getDocInfo().getParaShapeList();
             if (hwp.getDocInfo().getCharShapeList() != null) charShapes = hwp.getDocInfo().getCharShapeList();
         }
-        for (Section s : hwp.getBodyText().getSectionList()) walkTop(s);
+        for (Section s : hwp.getBodyText().getSectionList()) { countShapes(s, 0); walkTop(s); }
         return group();
     }
 
+
+    // ---------------------------------------------------------------- 경고 (사용자에게 보여줄 한 줄 메시지)
+    private int shapeCount, skippedPics;
+
+    /** 사용자에게 보여줄 경고(한국어 한 줄). 변환을 끝낸 뒤 호출. */
+    public List<String> warnings() {
+        List<String> w = new ArrayList<>();
+        if (shapeCount > 0) w.add("그림이 아닌 도형·글상자 " + shapeCount + "개는 변환하지 못했습니다");
+        if (skippedPics > 0) w.add("지원하지 않는 형식(EMF/WMF 등)의 그림 " + skippedPics + "개는 넣지 못했습니다");
+        return w;
+    }
+
+    private void countShapes(ParagraphListInterface list, int depth) {
+        if (list == null || depth > 6) return;
+        for (int i = 0; i < list.getParagraphCount(); i++) {
+            Paragraph p = list.getParagraph(i);
+            if (p.getControlList() == null) continue;
+            for (Control c : p.getControlList()) {
+                if (c.getType() == ControlType.Gso && !(c instanceof ControlPicture)) shapeCount++;
+                else if (c.getType() == ControlType.Table)
+                    for (Row row : ((ControlTable) c).getRowList())
+                        for (var cell : row.getCellList()) countShapes(cell.getParagraphList(), depth + 1);
+            }
+        }
+    }
     // ---------------------------------------------------------------- 본문 순회
     private void walkTop(ParagraphListInterface list) {
         String pendingTitle = null;
@@ -296,6 +330,7 @@ public class HwpTableExtractor {
                     String n = d.getName() == null ? "" : d.getName().toLowerCase();
                     if (n.startsWith(prefix) && d.getData() != null) {
                         String ext = n.contains(".") ? n.substring(n.lastIndexOf('.') + 1) : "";
+                        if (ext.equals("emf") || ext.equals("wmf")) skippedPics++;
                         out.add(new Img(d.getData(), ext, pic.getHeader().getWidth(), pic.getHeader().getHeight()));
                         break;
                     }

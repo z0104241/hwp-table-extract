@@ -1,4 +1,4 @@
-# fat jar -> jpackage app-image (JRE 포함). 결과: dist\table_extract\table_extract.exe
+﻿# fat jar -> jpackage app-image (JRE 포함). 결과: dist\table_extract\table_extract.exe
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
@@ -9,11 +9,22 @@ if (-not $env:JAVA_HOME) {
     $env:JAVA_HOME = $jdk.FullName
 }
 
+# build.gradle 의 version = 'x.y.z' 를 exe 버전으로 사용
+$ver = '0.0.0'
+$m = Select-String -Path "$root\build.gradle" -Pattern "^\s*version\s*=\s*'([\d\.]+)'" | Select-Object -First 1
+if ($m) { $ver = $m.Matches[0].Groups[1].Value }
+
 & .\gradlew.bat shadowJar --no-daemon -q
 if ($LASTEXITCODE -ne 0) { throw "gradle build failed" }
 
 $jar = Get-ChildItem build\libs -Filter "table_extract-*.jar" | Select-Object -First 1
 if (Test-Path dist) { Remove-Item dist -Recurse -Force }
+
+# 아이콘이 없으면 앱이 직접 그려서 만든다 (packaging\app.ico)
+if (-not (Test-Path "$root\packaging\app.ico")) {
+    & "$env:JAVA_HOME\bin\java.exe" -jar $jar.FullName --gen-icons "$root\packaging"
+}
+
 & "$env:JAVA_HOME\bin\jpackage.exe" `
     --type app-image `
     --name table_extract `
@@ -21,9 +32,12 @@ if (Test-Path dist) { Remove-Item dist -Recurse -Force }
     --main-jar $jar.Name `
     --main-class kr.tableextract.Main `
     --dest dist `
+    --icon "$root\packaging\app.ico" `
     --java-options "-Dfile.encoding=UTF-8" `
-    --java-options "-Xmx512m" `
+    --java-options "-Xmx768m" `
     --vendor "table_extract" `
-    --app-version 0.1.0
+    --description "HWP 표 → Excel 변환기" `
+    --copyright "table_extract" `
+    --app-version $ver
 if ($LASTEXITCODE -ne 0) { throw "jpackage failed" }
-Write-Host "OK: dist\table_extract\table_extract.exe"
+Write-Host "OK ($ver): dist\table_extract\table_extract.exe"
