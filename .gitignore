@@ -1,0 +1,13 @@
+.gradle/
+build/
+dist/
+out/
+*.class
+out/
+
+out*/
+release/
+.devtools/
+data/
+tmp/
+*.log

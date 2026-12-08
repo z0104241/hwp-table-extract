@@ -1,0 +1,54 @@
+plugins {
+    id 'java'
+    id 'application'
+    id 'com.gradleup.shadow' version '8.3.6'
+}
+
+group = 'kr.tableextract'
+version = '0.1.0'
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(17) }
+}
+
+repositories { mavenCentral() }
+
+dependencies {
+    implementation 'kr.dogfoot:hwplib:1.1.11'
+    implementation 'org.apache.poi:poi-ooxml:6.0.0'
+    implementation 'com.formdev:flatlaf:3.8'
+    implementation 'org.slf4j:slf4j-nop:2.0.16'
+    implementation 'org.apache.logging.log4j:log4j-to-slf4j:2.24.3'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'kr.tableextract.Main'
+    applicationDefaultJvmArgs = ['-Dfile.encoding=UTF-8']
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.withType(Test).configureEach { useJUnitPlatform(); systemProperty 'file.encoding', 'UTF-8' }
+
+tasks.register('dump', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kr.tableextract.tools.HwpDump'
+    jvmArgs '-Dfile.encoding=UTF-8'
+    if (project.hasProperty('f')) args project.property('f'), project.property('o')
+}
+
+tasks.named('shadowJar') {
+    archiveBaseName = 'table_extract'
+    archiveClassifier = ''
+    manifest { attributes 'Main-Class': 'kr.tableextract.Main' }
+}
+
+tasks.register('probe', JavaExec) {
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'kr.tableextract.tools.HwpProbe'
+    jvmArgs '-Dfile.encoding=UTF-8'
+    if (project.hasProperty('f')) args project.property('f'), project.property('o')
+}
