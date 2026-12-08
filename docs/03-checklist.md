@@ -18,6 +18,7 @@
 | F04 GUI | [F04](features/F04-gui.md) | 🔄 수동 확인 필요 |
 | F05 일괄 검증 | [F05](features/F05-batch-validation.md) | ✅ 일괄 변환 완료 (눈 대조 대기) |
 | F06 exe 패키징 | [F06](features/F06-packaging.md) | 🔄 클린 PC 검증 필요 |
+| F07 충실도 개발 루프 (원본↔결과 비교) | [F07](features/F07-fidelity-loop.md) | 🔄 진행 중 (run4 기준 37개 육안 양호) |
 
 
 ## 테스트 범위
