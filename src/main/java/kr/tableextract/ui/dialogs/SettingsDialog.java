@@ -276,6 +276,7 @@ public class SettingsDialog extends JDialog {
         f.line(oFooter);
         f.gap(8);
         oHide = FormPanel.check("내용 밖의 행·열 숨기기 + 쪽 나누기 미리보기", w.options.hideOutside);
+        oHide.setToolTipText("<html>표 밖의 모든 행·열(끝까지)을 숨깁니다.<br>엑셀에서 숨기기를 해제하면 엑셀 최대 범위(XFD열, 1,048,576행)가 모두 나타납니다.</html>");
         f.line(oHide);
 
         presetLoading = true;
