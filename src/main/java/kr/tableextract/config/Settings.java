@@ -40,6 +40,12 @@ public class Settings {
     public boolean notifySound = false;
     public boolean openFolderWhenDone = false;
 
+    // ---- 업데이트
+    /** 시작할 때 새 버전 확인. */
+    public boolean checkUpdates = true;
+    /** 사용자가 "이 버전 건너뛰기"를 누른 버전. */
+    public String skipVersion = "";
+
     // ---- 상태 기억
     public boolean onboardingDone = false;
     public String activePreset = "";
@@ -122,6 +128,8 @@ public class Settings {
         notifyDone = bool(p, "notifyDone", notifyDone);
         notifySound = bool(p, "notifySound", notifySound);
         openFolderWhenDone = bool(p, "openFolderWhenDone", openFolderWhenDone);
+        checkUpdates = bool(p, "checkUpdates", true);
+        skipVersion = p.getProperty("skipVersion", "");
         onboardingDone = bool(p, "onboardingDone", onboardingDone);
         activePreset = p.getProperty("activePreset", "");
         lastDir = p.getProperty("lastDir", "");
@@ -158,6 +166,8 @@ public class Settings {
         p.setProperty("notifyDone", String.valueOf(notifyDone));
         p.setProperty("notifySound", String.valueOf(notifySound));
         p.setProperty("openFolderWhenDone", String.valueOf(openFolderWhenDone));
+        p.setProperty("checkUpdates", String.valueOf(checkUpdates));
+        p.setProperty("skipVersion", skipVersion);
         p.setProperty("onboardingDone", String.valueOf(onboardingDone));
         p.setProperty("activePreset", activePreset);
         p.setProperty("lastDir", lastDir);

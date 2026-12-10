@@ -49,7 +49,7 @@ public class SettingsDialog extends JDialog {
     private String accent;
     private final java.util.List<JToggleButton> swatches = new java.util.ArrayList<>();
     // 알림
-    private JCheckBox nDone, nSound, nOpen;
+    private JCheckBox nDone, nSound, nOpen, uCheck;
 
     private boolean saved;
 
@@ -461,7 +461,12 @@ public class SettingsDialog extends JDialog {
 
     private JComponent pageAdvanced() {
         FormPanel f = new FormPanel();
-        f.title("고급", "로그, 설정 파일, 초기화");
+        f.title("고급", "업데이트, 로그, 설정 파일, 초기화");
+        f.section("업데이트");
+        uCheck = FormPanel.check("프로그램을 시작할 때 새 버전 확인", w.checkUpdates);
+        f.line(uCheck);
+        f.describe("공개 GitHub 저장소(" + kr.tableextract.service.UpdateService.REPO + ")의 최신 릴리스 번호만 조회합니다. 문서나 개인 정보는 보내지 않습니다.");
+        f.gap(10);
         f.section("폴더");
         JPanel r1 = Ui.transparent(new FlowLayout(FlowLayout.LEFT, Ui.px(8), 0));
         JButton logs = Ui.secondary("로그 폴더 열기", Icons.of("folder-open", 16, Icons.TEXT));
@@ -554,6 +559,7 @@ public class SettingsDialog extends JDialog {
         s.notifyDone = nDone.isSelected();
         s.notifySound = nSound.isSelected();
         s.openFolderWhenDone = nOpen.isSelected();
+        s.checkUpdates = uCheck.isSelected();
     }
 
     private void save() {

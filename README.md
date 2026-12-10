@@ -6,10 +6,10 @@
 
 **한글(HWP) 문서 속 표를 Excel(xlsx)로 — 서식 그대로, 여러 파일을 한 번에.**
 
-![version](https://img.shields.io/badge/version-0.2.0-2563eb)
+![version](https://img.shields.io/badge/version-0.3.0-2563eb)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4)
 ![java](https://img.shields.io/badge/Java-17-orange)
-![offline](https://img.shields.io/badge/100%25-offline-16a34a)
+![local](https://img.shields.io/badge/documents-processed%20locally-16a34a)
 
 [다운로드](https://github.com/z0104241/hwp-table-extract/releases/latest) ·
 [사용법](#사용법) ·
@@ -36,7 +36,8 @@
 | ⚙️ **프리셋** | "원본 서식 그대로", "단순 표", 직접 만든 프리셋. 파일명 템플릿, 충돌 정책(번호/덮어쓰기/건너뛰기) |
 | 🧾 **이력·리포트** | 변환 이력, 경고 배지, HTML/CSV 리포트 내보내기, 진단 정보 복사 |
 | 🎨 **엔터프라이즈 UI** | 라이트/다크/자동 테마, 상세 패널, 단축키, 트레이 알림 |
-| 🔒 **완전 오프라인** | 모든 처리는 내 PC 안에서만. 문서를 외부로 보내지 않습니다 |
+| 🔄 **자동 업데이트** | 켤 때 새 버전을 확인하고, 동의하면 내려받아 교체 후 재시작 (설정에서 끌 수 있음) |
+| 🔒 **개인 정보 보호** | 문서 처리는 모두 내 PC 안에서. 문서를 외부로 보내지 않습니다 (업데이트 확인 때 릴리스 번호만 조회) |
 
 <div align="center">
 <img src="docs/images/main-dark.png" width="820" alt="다크 테마">
@@ -49,6 +50,8 @@
 4. **변환 시작(F5)**. 결과 xlsx 는 기본적으로 **다운로드** 폴더에 저장됩니다. (설정에서 변경 가능)
 
 > 설치 프로그램이 아니라 압축을 푸는 방식입니다. Program Files 같은 쓰기 제한 폴더보다 사용자 폴더에 푸는 것을 권장합니다.
+
+새 버전이 나오면 프로그램을 켤 때 알려 줍니다. **지금 업데이트**를 누르면 자동으로 내려받아 교체하고 다시 시작합니다. (꺼 두려면 설정 → 고급)
 
 ### 결과 파일 규칙
 - HWP 1개 → xlsx 1개
@@ -99,7 +102,7 @@ table_extract.exe --cli <출력폴더> <파일1.hwp> <파일2.hwp> ...
 git clone https://github.com/z0104241/hwp-table-extract.git
 cd hwp-table-extract
 .\gradlew.bat shadowJar                    # build\libs\table_extract-x.y.z.jar
-java -jar build\libs\table_extract-0.2.0.jar
+java -jar build\libs\table_extract-0.3.0.jar
 powershell -File scripts\build-exe.ps1     # dist\table_extract\table_extract.exe (JRE 포함)
 ```
 설계·진행 기록은 [docs/](docs/README.md) 에 있습니다. (아키텍처, xlsx 양식 규격, 기능별 설계 문서)

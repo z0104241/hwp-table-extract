@@ -302,6 +302,9 @@ public class MainFrame extends JFrame implements JobActions, HistoryPanel.JobAct
         JMenuItem diag = new JMenuItem("진단 정보 복사");
         diag.addActionListener(e -> { Platform.copy(Diagnostics.text(settings, queueSummary())); toast("진단 정보를 클립보드에 복사했습니다", false); });
         help.add(diag);
+        JMenuItem upd = new JMenuItem("업데이트 확인…");
+        upd.addActionListener(e -> checkForUpdates(true));
+        help.add(upd);
         help.addSeparator();
         help.add(item(aAbout));
 
@@ -526,6 +529,49 @@ public class MainFrame extends JFrame implements JobActions, HistoryPanel.JobAct
             int dw = settings.splitPos > 200 ? settings.splitPos : Ui.px(360);
             SwingUtilities.invokeLater(() -> split.setDividerLocation(Math.max(200, split.getWidth() - dw - split.getDividerSize())));
         }
+    }
+
+
+    // ------------------------------------------------------------ 업데이트
+    /** 변환 중인지(업데이트 창이 설치 가능 여부를 판단할 때 사용). */
+    public boolean isBusy() { return running; }
+
+    /** 업데이트 적용을 위해 확인 없이 종료한다(설정·창 상태는 저장). */
+    public void exitForUpdate() {
+        storeWindowState();
+        settings.save();
+        AppLog.info("앱 종료 (업데이트)");
+        dispose();
+        System.exit(0);
+    }
+
+    /** 시작 시 자동 확인. 설정에서 끄면 아무것도 하지 않는다. 새 버전이 아니면 조용히 끝난다. */
+    public void checkForUpdatesOnStart() {
+        if (settings.checkUpdates) checkForUpdates(false);
+    }
+
+    /** manual=true 면 결과(최신/실패)도 알린다. 네트워크는 백그라운드 스레드에서만 사용. */
+    public void checkForUpdates(boolean manual) {
+        if (!manual && !UpdateService.isNewer("999", AppInfo.VERSION)) return;   // dev 빌드는 자동 확인 안 함
+        Thread t = new Thread(() -> {
+            try {
+                UpdateService.Release r = UpdateService.fetchLatest();
+                SwingUtilities.invokeLater(() -> {
+                    if (r == null || !UpdateService.isNewer(r.version(), AppInfo.VERSION)) {
+                        if (manual) toast("최신 버전입니다 (" + AppInfo.VERSION + ")", false);
+                        return;
+                    }
+                    if (!manual && r.version().equals(settings.skipVersion)) return;
+                    if (!manual && running) { toasts.show(Toasts.Kind.INFO, "새 버전 " + r.version() + " 이 있습니다", "도움말 → 업데이트 확인에서 설치할 수 있습니다."); return; }
+                    new UpdateDialog(this, settings, r, this::isBusy, this::exitForUpdate).setVisible(true);
+                });
+            } catch (Exception e) {
+                AppLog.info("업데이트 확인 실패: " + e);
+                if (manual) SwingUtilities.invokeLater(() -> toast("업데이트를 확인하지 못했습니다. 인터넷 연결을 확인해 주세요.", true));
+            }
+        }, "update-check");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void requestExit() {

@@ -2,8 +2,8 @@
 
 HWP 파일의 표(table)를 추출해 Excel(xlsx)로 변환하는 Windows GUI 프로그램(exe).
 
-## 현재 상태 (v0.2.0)
-- 배포본: `release/table_extract_v0.2.zip` (약 66.6MB, JRE 포함 — Java 설치 불필요). 풀어서 `table_extract.exe` 실행.
+## 현재 상태 (v0.3.0)
+- 배포본: `release/table_extract_v0.3.0.zip` (약 66.6MB, JRE 포함 — Java 설치 불필요). 풀어서 `table_extract.exe` 실행.
 - 변환 규칙: HWP 1개 → xlsx 1개, 쪽 묶음당 시트 1개, 모든 시트에 꼬리말. 기본 출력 폴더는 다운로드.
 - 원본 서식 재현: 테두리(종류·굵기·색), 글꼴/크기/굵기/색 혼합, 문단 정렬·들여쓰기, 병합 셀, 그림(로고), 원본과 같은 쪽 나눔, 표 밖 제목·안내문(옵션).
 - GUI: 라이트/다크 테마, 파일 큐 + 상세 패널, 프리셋, 일시정지/재시도, 이력·로그, 리포트 내보내기.
@@ -23,6 +23,7 @@ HWP 파일의 표(table)를 추출해 Excel(xlsx)로 변환하는 Windows GUI �
 4. [features/](features/) — 기능별 문서 (설계 + 구현 기록 + 기능별 체크리스트)
    - GUI: 디자인 근거 [F04-ui-design.md](features/F04-ui-design.md), 구현/구조/단축키/설정 키 [F04-gui.md](features/F04-gui.md)
    - 충실도 개선 루프(원본과 비교해 고치는 방법·알려진 한계): [F07-fidelity-loop.md](features/F07-fidelity-loop.md)
+   - 자동 업데이트(GitHub 릴리스 조회/적용/릴리스 올리는 법): [F08-auto-update.md](features/F08-auto-update.md)
 
 ## 문서 규칙
 - 작업 전: 해당 기능 문서의 "설계"를 읽는다. 없으면 먼저 작성한다.

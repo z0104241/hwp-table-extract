@@ -19,6 +19,7 @@
 | F05 일괄 검증 | [F05](features/F05-batch-validation.md) | ✅ 일괄 변환 완료 (눈 대조 대기) |
 | F06 exe 패키징 | [F06](features/F06-packaging.md) | 🔄 클린 PC 검증 필요 |
 | F07 충실도 개발 루프 (원본↔결과 비교) | [F07](features/F07-fidelity-loop.md) | 🔄 진행 중 (run4 기준 37개 육안 양호) |
+| F08 자동 업데이트 (GitHub 릴리스) | [F08](features/F08-auto-update.md) | ✅ 구현 / 🔄 실제 릴리스로 검증 중 |
 
 
 ## 테스트 범위
