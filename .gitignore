@@ -11,3 +11,11 @@ release/
 data/
 tmp/
 *.log
+src/test/
+.vscode/
+bin/
+ref/run*/
+ref/cmp/
+ref/prv/
+ref/res/
+ref/*.txt

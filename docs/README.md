@@ -2,7 +2,7 @@
 
 HWP 파일의 표(table)를 추출해 Excel(xlsx)로 변환하는 Windows GUI 프로그램(exe).
 
-## 현재 상태 (v0.2.0, 2026-12-08)
+## 현재 상태 (v0.2.0)
 - 배포본: `release/table_extract_v0.2.zip` (약 66.6MB, JRE 포함 — Java 설치 불필요). 풀어서 `table_extract.exe` 실행.
 - 변환 규칙: HWP 1개 → xlsx 1개, 쪽 묶음당 시트 1개, 모든 시트에 꼬리말. 기본 출력 폴더는 다운로드.
 - 원본 서식 재현: 테두리(종류·굵기·색), 글꼴/크기/굵기/색 혼합, 문단 정렬·들여쓰기, 병합 셀, 그림(로고), 원본과 같은 쪽 나눔, 표 밖 제목·안내문(옵션).
@@ -12,7 +12,6 @@ HWP 파일의 표(table)를 추출해 Excel(xlsx)로 변환하는 Windows GUI �
 ## 빌드 / 실행 / 검증
 | 목적 | 명령 |
 |---|---|
-| 테스트 | `./gradlew test` |
 | exe 빌드 | `powershell -File scripts/build-exe.ps1` → `dist/table_extract/table_extract.exe` |
 | CLI 변환 | `table_extract.exe --cli <hwp또는폴더> ...` |
 | 충실도 루프 (원본↔결과 비교 PNG, Excel 불필요) | `powershell -NoProfile -ExecutionPolicy Bypass -File ref\scripts\loop.ps1 -Out ref\runN` → `ref\runN\cmp\*.png` |
