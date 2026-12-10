@@ -169,7 +169,7 @@ public class XlsxWriter {
         sh.setMargin(PageMargin.RIGHT, 0.4);
         sh.setMargin(PageMargin.TOP, 0.6);
         sh.setMargin(PageMargin.BOTTOM, 0.4);
-        if (ctx.opts.hideOutside) hideOutsideContent(ctx.wb, sh, t.cols, lastRowIndex);
+        setPrintView(ctx.wb, sh, t.cols, lastRowIndex);
     }
 
     /**
@@ -194,18 +194,13 @@ public class XlsxWriter {
     }
 
     // ------------------------------------------------------------------ 내용 밖 숨기기
-    /** 인쇄 영역을 내용으로 제한하고, 내용 아래 행·오른쪽 열을 숨기며, 페이지 나누기 미리보기로 연다. */
-    private static void hideOutsideContent(XSSFWorkbook wb, Sheet sh, int cols, int lastRow) {
+    /**
+     * 인쇄 영역을 내용으로 제한하고 페이지 나누기 미리보기로 연다(내용 밖은 회색).
+     * 행·열은 숨기지 않는다 — 끝까지 숨기면 해제 시 엑셀 최대 범위(XFD열·1,048,576행)가 나타나기 때문.
+     */
+    private static void setPrintView(XSSFWorkbook wb, Sheet sh, int cols, int lastRow) {
         wb.setPrintArea(wb.getSheetIndex(sh), 0, cols - 1, 0, lastRow);
         CTWorksheet ws = ((XSSFSheet) sh).getCTWorksheet();
-        CTSheetFormatPr fp = ws.isSetSheetFormatPr() ? ws.getSheetFormatPr() : ws.addNewSheetFormatPr();
-        fp.setDefaultRowHeight(DEFAULT_ROW_PT);
-        fp.setZeroHeight(true);                   // 명시한 행 밖은 모두 숨김
-        CTCols cs = ws.sizeOfColsArray() > 0 ? ws.getColsArray(0) : ws.addNewCols();
-        CTCol hidden = cs.addNewCol();
-        hidden.setMin(cols + 1);
-        hidden.setMax(16384);
-        hidden.setHidden(true);
         if (ws.getSheetViews() != null && ws.getSheetViews().sizeOfSheetViewArray() > 0)
             ws.getSheetViews().getSheetViewArray(0).setView(STSheetViewType.PAGE_BREAK_PREVIEW);
     }

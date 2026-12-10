@@ -26,7 +26,7 @@ public final class Presets {
         m.put("원본 서식 그대로", new XlsxOptions());
         XlsxOptions simple = new XlsxOptions();
         simple.keepFormatting = false; simple.includePictures = false; simple.includeFooter = false; simple.includeBodyText = false;
-        simple.prefixNumber = false; simple.hideOutside = false;
+        simple.prefixNumber = false;
         m.put("단순 표 (서식 없음)", simple);
         XlsxOptions split = new XlsxOptions();
         split.mergePageTables = false; split.sheetNaming = XlsxOptions.SheetNaming.NUMBERED;
@@ -56,7 +56,6 @@ public final class Presets {
                 o.mergePageTables = b(p, "p." + id + ".merge", true);
                 o.prefixNumber = b(p, "p." + id + ".prefix", true);
                 o.includeFooter = b(p, "p." + id + ".footer", true);
-                o.hideOutside = b(p, "p." + id + ".hide", true);
                 o.includePictures = b(p, "p." + id + ".pics", true);
                 o.keepFormatting = b(p, "p." + id + ".fmt", true);
                 o.includeBodyText = b(p, "p." + id + ".body", true);
@@ -94,7 +93,6 @@ public final class Presets {
             p.setProperty("p." + id + ".merge", String.valueOf(o.mergePageTables));
             p.setProperty("p." + id + ".prefix", String.valueOf(o.prefixNumber));
             p.setProperty("p." + id + ".footer", String.valueOf(o.includeFooter));
-            p.setProperty("p." + id + ".hide", String.valueOf(o.hideOutside));
             p.setProperty("p." + id + ".pics", String.valueOf(o.includePictures));
             p.setProperty("p." + id + ".fmt", String.valueOf(o.keepFormatting));
             p.setProperty("p." + id + ".body", String.valueOf(o.includeBodyText));
@@ -114,13 +112,13 @@ public final class Presets {
 
     public static boolean same(XlsxOptions a, XlsxOptions b) {
         return a.mergePageTables == b.mergePageTables && a.prefixNumber == b.prefixNumber && a.sheetNaming == b.sheetNaming
-                && a.includeFooter == b.includeFooter && a.hideOutside == b.hideOutside
+                && a.includeFooter == b.includeFooter
                 && a.includePictures == b.includePictures && a.keepFormatting == b.keepFormatting && a.includeBodyText == b.includeBodyText;
     }
 
     public static void apply(XlsxOptions from, XlsxOptions to) {
         to.mergePageTables = from.mergePageTables; to.prefixNumber = from.prefixNumber; to.sheetNaming = from.sheetNaming;
-        to.includeFooter = from.includeFooter; to.hideOutside = from.hideOutside;
+        to.includeFooter = from.includeFooter;
         to.includePictures = from.includePictures; to.keepFormatting = from.keepFormatting; to.includeBodyText = from.includeBodyText;
     }
 

@@ -107,7 +107,6 @@ public class Settings {
         o.mergePageTables = bool(p, "opt.mergePageTables", o.mergePageTables);
         o.prefixNumber = bool(p, "opt.prefixNumber", o.prefixNumber);
         o.includeFooter = bool(p, "opt.includeFooter", o.includeFooter);
-        o.hideOutside = bool(p, "opt.hideOutside", o.hideOutside);
         o.includePictures = bool(p, "opt.includePictures", o.includePictures);
         o.keepFormatting = bool(p, "opt.keepFormatting", o.keepFormatting);
         o.includeBodyText = bool(p, "opt.includeBodyText", o.includeBodyText);
@@ -146,7 +145,6 @@ public class Settings {
         p.setProperty("opt.mergePageTables", String.valueOf(options.mergePageTables));
         p.setProperty("opt.prefixNumber", String.valueOf(options.prefixNumber));
         p.setProperty("opt.includeFooter", String.valueOf(options.includeFooter));
-        p.setProperty("opt.hideOutside", String.valueOf(options.hideOutside));
         p.setProperty("opt.includePictures", String.valueOf(options.includePictures));
         p.setProperty("opt.keepFormatting", String.valueOf(options.keepFormatting));
         p.setProperty("opt.includeBodyText", String.valueOf(options.includeBodyText));

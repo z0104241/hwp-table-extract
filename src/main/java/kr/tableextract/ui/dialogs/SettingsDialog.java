@@ -36,7 +36,7 @@ public class SettingsDialog extends JDialog {
     private RLabel tplPreview;
     // 옵션
     private JComboBox<String> presetBox;
-    private JCheckBox oMerge, oPrefix, oFooter, oHide, oPics, oFmt, oBody;
+    private JCheckBox oMerge, oPrefix, oFooter, oPics, oFmt, oBody;
     private JRadioButton nAuto, nNum;
     private boolean presetLoading;
     // 성능
@@ -275,9 +275,6 @@ public class SettingsDialog extends JDialog {
         oFooter = FormPanel.check("꼬리말(로고·문서코드·규격)을 시트 아래에 넣기", w.options.includeFooter);
         f.line(oFooter);
         f.gap(8);
-        oHide = FormPanel.check("내용 밖의 행·열 숨기기 + 쪽 나누기 미리보기", w.options.hideOutside);
-        oHide.setToolTipText("<html>표 밖의 모든 행·열(끝까지)을 숨깁니다.<br>엑셀에서 숨기기를 해제하면 엑셀 최대 범위(XFD열, 1,048,576행)가 모두 나타납니다.</html>");
-        f.line(oHide);
 
         presetLoading = true;
         refreshPresetBox();
@@ -288,7 +285,7 @@ public class SettingsDialog extends JDialog {
             XlsxOptions o = n == null ? null : Presets.all().get(n);
             if (o != null) { writeOptions(o); }
         });
-        for (AbstractButton b : new AbstractButton[]{oMerge, oPrefix, oFooter, oHide, oPics, oFmt, oBody, nAuto, nNum})
+        for (AbstractButton b : new AbstractButton[]{oMerge, oPrefix, oFooter, oPics, oFmt, oBody, nAuto, nNum})
             b.addActionListener(e -> syncPresetBox());
         save.addActionListener(e -> {
             String name = JOptionPane.showInputDialog(this, "프리셋 이름을 입력하세요.", "프리셋 저장", JOptionPane.PLAIN_MESSAGE);
@@ -330,14 +327,14 @@ public class SettingsDialog extends JDialog {
     private XlsxOptions readOptions() {
         XlsxOptions o = new XlsxOptions();
         o.mergePageTables = oMerge.isSelected(); o.prefixNumber = oPrefix.isSelected(); o.includeFooter = oFooter.isSelected();
-        o.hideOutside = oHide.isSelected(); o.includePictures = oPics.isSelected(); o.keepFormatting = oFmt.isSelected(); o.includeBodyText = oBody.isSelected();
+        o.includePictures = oPics.isSelected(); o.keepFormatting = oFmt.isSelected(); o.includeBodyText = oBody.isSelected();
         o.sheetNaming = nNum.isSelected() ? XlsxOptions.SheetNaming.NUMBERED : XlsxOptions.SheetNaming.AUTO;
         return o;
     }
 
     private void writeOptions(XlsxOptions o) {
         oMerge.setSelected(o.mergePageTables); oPrefix.setSelected(o.prefixNumber); oFooter.setSelected(o.includeFooter);
-        oHide.setSelected(o.hideOutside); oPics.setSelected(o.includePictures); oFmt.setSelected(o.keepFormatting); oBody.setSelected(o.includeBodyText);
+        oPics.setSelected(o.includePictures); oFmt.setSelected(o.keepFormatting); oBody.setSelected(o.includeBodyText);
         nAuto.setSelected(o.sheetNaming == XlsxOptions.SheetNaming.AUTO); nNum.setSelected(o.sheetNaming == XlsxOptions.SheetNaming.NUMBERED);
     }
 

@@ -25,7 +25,7 @@ public final class Diagnostics {
                 .append(", 구조유지=").append(s.keepStructure).append(", 템플릿=").append(s.nameTemplate).append('\n');
         var o = s.options;
         sb.append("옵션: 쪽표합치기=").append(o.mergePageTables).append(", 번호=").append(o.prefixNumber).append(", 시트명=").append(o.sheetNaming)
-                .append(", 꼬리말=").append(o.includeFooter).append(", 밖숨기기=").append(o.hideOutside).append(", 그림=").append(o.includePictures)
+                .append(", 꼬리말=").append(o.includeFooter).append(", 그림=").append(o.includePictures)
                 .append(", 서식=").append(o.keepFormatting).append('\n');
         sb.append("성능: 동시 처리 ").append(s.threads).append(", 테마=").append(s.theme).append(", 글자 ").append(s.fontScale).append("%\n");
         if (queueSummary != null && !queueSummary.isBlank()) sb.append("\n[큐]\n").append(queueSummary).append('\n');

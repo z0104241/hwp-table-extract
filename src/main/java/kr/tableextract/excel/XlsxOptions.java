@@ -17,8 +17,6 @@ public class XlsxOptions {
     public SheetNaming sheetNaming = SheetNaming.AUTO;
     /** 꼬리말(로고/문서코드/규격)을 모든 시트 아래에 넣는다. */
     public boolean includeFooter = true;
-    /** 내용 밖(아래 행·오른쪽 열) 숨기기 + 페이지 나누기 미리보기. */
-    public boolean hideOutside = true;
     /** 표 안 그림(로고·사진)을 넣는다. */
     public boolean includePictures = true;
     /** 글자 크기/굵기/색/배경색 등 HWP 서식을 재현한다. false 면 기본 서식. */
@@ -29,7 +27,7 @@ public class XlsxOptions {
     public XlsxOptions copy() {
         XlsxOptions o = new XlsxOptions();
         o.mergePageTables = mergePageTables; o.prefixNumber = prefixNumber; o.sheetNaming = sheetNaming;
-        o.includeFooter = includeFooter; o.hideOutside = hideOutside; o.includePictures = includePictures;
+        o.includeFooter = includeFooter; o.includePictures = includePictures;
         o.keepFormatting = keepFormatting; o.includeBodyText = includeBodyText;
         return o;
     }
