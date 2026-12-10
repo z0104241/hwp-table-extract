@@ -1,7 +1,7 @@
 ﻿# 배포 zip 을 만들고 GitHub 릴리스로 올린다.
 #   사용: $env:GH_TOKEN = '<토큰>'; powershell -File scripts\release.ps1 [-Notes 'text' | -NotesFile path] [-SkipBuild] [-DryRun]
 #   - 토큰은 환경 변수로만 받는다(파일/저장소에 남기지 않음). 필요 권한: 이 저장소의 Contents: Read and write
-#   - 버전은 build.gradle 의 version = 'x.y.z'. 태그는 v x.y.z, 첨부: table_extract_vX.Y.Z.zip + .sha256
+#   - 버전은 build.gradle 의 version = 'x.y.z'. 태그 vX.Y.Z, 첨부 table_extract.zip + table_extract.zip.sha256 (이름에 버전을 넣지 않음)
 #   - 올리기 전에 코드를 push 해 둘 것(태그는 원격 main 의 최신 커밋에 만들어진다).
 param(
     [string]$Notes = '',
@@ -19,7 +19,8 @@ $m = Select-String -Path "$root\build.gradle" -Pattern "^\s*version\s*=\s*'([\d\
 if (-not $m) { throw 'build.gradle 에서 version 을 찾을 수 없습니다' }
 $ver = $m.Matches[0].Groups[1].Value
 $tag = "v$ver"
-$name = "table_extract_$tag.zip"
+$name = "table_extract_$tag.zip"          # 로컬 파일 이름
+$assetName = "table_extract.zip"            # 릴리스 첨부 이름(버전 없이 고정 → .../releases/latest/download/table_extract.zip 으로 항상 최신을 받을 수 있음)
 
 if (-not $SkipBuild) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File "$root\scripts\build-exe.ps1"
@@ -37,7 +38,7 @@ Compress-Archive -Path "$stage\table_extract" -DestinationPath $zip
 Remove-Item $stage -Recurse -Force
 $sha = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
 $shaFile = "$zip.sha256"
-[IO.File]::WriteAllText($shaFile, "$sha  $name`n", (New-Object Text.UTF8Encoding($false)))
+[IO.File]::WriteAllText($shaFile, "$sha  $assetName`n", (New-Object Text.UTF8Encoding($false)))
 Write-Host ("zip: {0} ({1:N1} MB)  sha256={2}" -f $zip, ((Get-Item $zip).Length / 1MB), $sha)
 
 if ($NotesFile) { $Notes = Get-Content -Raw -Encoding UTF8 $NotesFile }
@@ -61,7 +62,7 @@ $rel = Invoke-RestMethod -Method Post -Headers $h -Uri "https://api.github.com/r
 Write-Host "릴리스 생성: $($rel.html_url)"
 
 foreach ($f in @($zip, $shaFile)) {
-    $fn = [IO.Path]::GetFileName($f)
+    $fn = if ($f.EndsWith(".zip")) { $assetName } else { "$assetName.sha256" }
     $ct = if ($f.EndsWith('.zip')) { 'application/zip' } else { 'text/plain' }
     $u = "https://uploads.github.com/repos/$repo/releases/$($rel.id)/assets?name=$([uri]::EscapeDataString($fn))"
     Invoke-RestMethod -Method Post -Headers $h -Uri $u -InFile $f -ContentType $ct | Out-Null

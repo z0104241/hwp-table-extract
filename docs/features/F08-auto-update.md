@@ -5,7 +5,7 @@
 
 ## 설계
 - 조회: `GET https://api.github.com/repos/<repo>/releases/latest` (토큰 없음, 인증 없는 호출 한도 시간당 60회 — 실행 시 1회라 충분). 초안/프리릴리스는 무시. 실패·오프라인이면 조용히 넘어감(로그만).
-- 릴리스 규칙: 태그 `vX.Y.Z`, 첨부 `table_extract_vX.Y.Z.zip` + 체크섬(GitHub 가 제공하는 asset `digest` 또는 `<zip>.sha256` 파일). 체크섬이 없으면 자동 설치를 하지 않고 릴리스 페이지만 연다.
+- 릴리스 규칙: 태그 `vX.Y.Z`, 첨부 `table_extract.zip`(버전 없는 고정 이름 — README 의 다운로드 버튼이 `releases/latest/download/table_extract.zip` 으로 항상 최신을 받음) + 체크섬(GitHub 가 제공하는 asset `digest` 또는 `table_extract.zip.sha256` 파일). 체크섬이 없으면 자동 설치를 하지 않고 릴리스 페이지만 연다.
 - 안전장치: 다운로드 주소는 `https://github.com/<repo>/releases/download/` 로 시작해야 함. SHA-256 불일치 시 폐기. 설치 폴더에 쓸 수 없으면(Program Files 등) 자동 설치 대신 페이지 열기.
 - 적용: `%APPDATA%\table_extract\update\apply.ps1`(UTF-8 BOM)을 숨김 PowerShell 로 실행하고 앱은 종료. 스크립트가 프로세스 종료 대기 → 임시 폴더에 zip 풀기 → `robocopy /E /IS /IT` 로 설치 폴더에 덮어쓰기(재시도 10회) → 새 버전에 없는 옛 `app\table_extract-*.jar` 삭제 → exe 재실행. 실패하면 메시지 상자 + `update\update.log`, 이전 버전은 그대로 실행됨.
 - 설정/이력/프리셋은 `%APPDATA%\table_extract` 에 있어 교체와 무관하게 보존된다.
