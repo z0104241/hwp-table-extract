@@ -17,7 +17,12 @@ if ($m) { $ver = $m.Matches[0].Groups[1].Value }
 & .\gradlew.bat shadowJar --no-daemon -q
 if ($LASTEXITCODE -ne 0) { throw "gradle build failed" }
 
-$jar = Get-ChildItem build\libs -Filter "table_extract-*.jar" | Select-Object -First 1
+# 현재 버전의 jar 만 입력으로 쓴다. build\libs 에 옛 버전 jar 가 남아 있어도 섞이지 않게 별도 폴더로 복사한다.
+$jar = Get-Item "build\libs\table_extract-$ver.jar" -ErrorAction Stop
+$inputDir = Join-Path $root "build\jpackage-input"
+if (Test-Path $inputDir) { Remove-Item $inputDir -Recurse -Force }
+New-Item -ItemType Directory $inputDir | Out-Null
+Copy-Item $jar.FullName $inputDir
 if (Test-Path dist) { Remove-Item dist -Recurse -Force }
 
 # 아이콘이 없으면 앱이 직접 그려서 만든다 (packaging\app.ico)
@@ -28,7 +33,7 @@ if (-not (Test-Path "$root\packaging\app.ico")) {
 & "$env:JAVA_HOME\bin\jpackage.exe" `
     --type app-image `
     --name table_extract `
-    --input build\libs `
+    --input $inputDir `
     --main-jar $jar.Name `
     --main-class kr.tableextract.Main `
     --dest dist `
